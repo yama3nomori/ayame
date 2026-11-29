@@ -4825,6 +4825,294 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
             onUpperAreaExploreFinish = {
                 finishUpperAreaExplorationFromTenKey()
             }
+            onPassthroughHoldSwipeListener = object : com.kazumaproject.tenkey.TenKey.OnPassthroughHoldSwipeListener {
+                override fun onCursorLeft() {
+                    playSoundKeyInput()
+                    vibrateKeyInput()
+                    val insertString = inputString.value
+                    val suggestions = suggestionAdapter?.suggestions ?: emptyList()
+                    if (isHenkan.get()) {
+                        handleDeleteKeyInHenkan(suggestions, insertString)
+                    } else {
+                        handleLeftCursor(GestureType.Tap, insertString)
+                    }
+                }
+
+                override fun onCursorRight() {
+                    playSoundKeyInput()
+                    vibrateKeyInput()
+                    val insertString = inputString.value
+                    val suggestions = suggestionAdapter?.suggestions ?: emptyList()
+                    if (isHenkan.get()) {
+                        handleJapaneseModeSpaceKey(mainView, suggestions, insertString)
+                    } else {
+                        actionInRightKeyPressed(GestureType.Tap, insertString)
+                    }
+                }
+
+                override fun onCursorUp() {
+                    playSoundKeyInput()
+                    vibrateKeyInput()
+                    moveCursorToPrevLineAndReadAloud()
+                }
+
+                override fun onCursorDown() {
+                    playSoundKeyInput()
+                    vibrateKeyInput()
+                    moveCursorToNextLineAndReadAloud()
+                }
+
+                override fun onCursorStartOfLine() {
+                    playSoundKeyInput()
+                    vibrateKeyInput()
+                    moveCursorToStartOfLine()
+                }
+
+                override fun onCursorEndOfLine() {
+                    playSoundKeyInput()
+                    vibrateKeyInput()
+                    moveCursorToEndOfLine()
+                }
+
+                override fun onCursorStartOfText() {
+                    playSoundKeyInput()
+                    vibrateKeyInput()
+                    moveCursorToStartOfText()
+                }
+
+                override fun onCursorEndOfText() {
+                    playSoundKeyInput()
+                    vibrateKeyInput()
+                    moveCursorToEndOfText()
+                }
+
+                override fun onToggleSelectMode() {
+                    playSoundKeyInput()
+                    vibrateKeyInput()
+                    val newSelectMode = !_selectMode.value
+                    if (newSelectMode) {
+                        if (inputString.value.isNotEmpty() || stringInTail.get().isNotEmpty()) {
+                            finishComposingText()
+                            _inputString.update { "" }
+                            stringInTail.set("")
+                        }
+                    }
+                    anchorPos = -1
+                    _selectMode.update { newSelectMode }
+                    val message = if (newSelectMode) "文字選択モード オン" else "文字選択モード オフ"
+                    announceTextForce(message, allowSameText = true)
+                    Toast.makeText(this@IMEService, message, Toast.LENGTH_SHORT).show()
+                }
+
+                override fun onSelectAll() {
+                    playSoundKeyInput()
+                    vibrateKeyInput()
+                    if (inputString.value.isNotEmpty() || stringInTail.get().isNotEmpty()) {
+                        finishComposingText()
+                        _inputString.update { "" }
+                        stringInTail.set("")
+                    }
+                    selectAllText()
+                    val selectedText = getSelectedText(0)?.toString() ?: ""
+                    if (selectedText.isNotEmpty()) {
+                        announceTextForce("全選択 $selectedText", allowSameText = true)
+                    } else {
+                        announceTextForce("全選択", allowSameText = true)
+                    }
+                }
+
+                override fun onCut() {
+                    playSoundKeyInput()
+                    vibrateKeyInput()
+                    if (inputString.value.isNotEmpty() || stringInTail.get().isNotEmpty()) {
+                        finishComposingText()
+                        _inputString.update { "" }
+                        stringInTail.set("")
+                    }
+                    val selectedText = getSelectedText(0)?.toString() ?: ""
+                    if (selectedText.isNotEmpty()) {
+                        cutAction()
+                        anchorPos = -1
+                        announceTextForce("切り取り $selectedText", allowSameText = true)
+                    } else {
+                        announceTextForce("選択範囲がありません", allowSameText = true)
+                    }
+                }
+
+                override fun onCopy() {
+                    playSoundKeyInput()
+                    vibrateKeyInput()
+                    if (inputString.value.isNotEmpty() || stringInTail.get().isNotEmpty()) {
+                        finishComposingText()
+                        _inputString.update { "" }
+                        stringInTail.set("")
+                    }
+                    val selectedText = getSelectedText(0)?.toString() ?: ""
+                    if (selectedText.isNotEmpty()) {
+                        copyAction()
+                        announceTextForce("コピー $selectedText", allowSameText = true)
+                    } else {
+                        announceTextForce("選択範囲がありません", allowSameText = true)
+                    }
+                }
+
+                override fun onPaste() {
+                    playSoundKeyInput()
+                    vibrateKeyInput()
+                    if (inputString.value.isNotEmpty() || stringInTail.get().isNotEmpty()) {
+                        finishComposingText()
+                        _inputString.update { "" }
+                        stringInTail.set("")
+                    }
+                    val clipItem = clipboardUtil.getPrimaryClipContent()
+                    pasteAction()
+                    anchorPos = -1
+                    when (clipItem) {
+                        is ClipboardItem.Text -> {
+                            if (clipItem.text.isNotEmpty()) {
+                                announceTextForce("貼り付け ${clipItem.text}", allowSameText = true)
+                            } else {
+                                announceTextForce("貼り付け", allowSameText = true)
+                            }
+                        }
+                        is ClipboardItem.Image -> {
+                            announceTextForce("画像を貼り付け", allowSameText = true)
+                        }
+                        is ClipboardItem.Empty -> {
+                            announceTextForce("クリップボードが空です", allowSameText = true)
+                        }
+                    }
+                }
+
+                override fun onTwoFingerDelete() {
+                    playSoundKeyInput()
+                    vibrateKeyInput()
+                    val insertString = inputString.value
+                    val suggestions = suggestionAdapter?.suggestions ?: emptyList()
+                    handleDeleteKeyTap(insertString, suggestions)
+                }
+
+                override fun onTwoFingerDeleteLeftGesture() {
+                    playSoundKeyInput()
+                    vibrateKeyInput()
+                    val insertString = inputString.value
+                    handleDeleteLeftDragOrFlick(insertString)
+                }
+
+                override fun onTwoFingerSpace() {
+                    playSoundKeyInput()
+                    vibrateKeyInput()
+                    val insertString = inputString.value
+                    val suggestions = suggestionAdapter?.suggestions ?: emptyList()
+                    if (insertString.isNotEmpty()) {
+                        val finalSuggestions = if (!isHenkan.get() && suggestions.isNotEmpty()) {
+                            val filtered = suggestions.filter { it.length.toInt() == insertString.length }
+                            if (filtered.isNotEmpty()) {
+                                suggestionAdapter?.suggestions = filtered
+                                suggestionAdapterFull?.suggestions = filtered
+                                filteredCandidateList = filtered
+                                filtered
+                            } else {
+                                suggestions
+                            }
+                        } else {
+                            suggestions
+                        }
+                        handleSpaceKeyClick(
+                            isFlick = false,
+                            insertString = insertString,
+                            suggestions = finalSuggestions,
+                            mainView = mainView
+                        )
+                    } else {
+                        val isHankaku = hankakuPreference == true
+                        handleSpaceKeyClick(isHankaku, insertString, suggestions, mainView)
+                    }
+                }
+
+                override fun onTwoFingerDeleteRightGesture() {
+                    playSoundKeyInput()
+                    vibrateKeyInput()
+                    handleDeleteRightDragOrFlick()
+                }
+
+                override fun onTwoFingerNextCandidate() {
+                    playSoundKeyInput()
+                    vibrateKeyInput()
+                    val insertString = inputString.value
+                    val suggestions = suggestionAdapter?.suggestions ?: emptyList()
+                    when (mainView.keyboardView.currentInputMode.value) {
+                        InputMode.ModeJapanese -> {
+                            if (insertString.isEmpty()) {
+                                if (preInputKatakanaMode == 1 || preInputKatakanaMode == 2) {
+                                    preInputKatakanaMode = if (preInputKatakanaMode == 1) 2 else 1
+                                    val message = if (preInputKatakanaMode == 2) "半角" else "全角"
+                                    announceTextForce(message, allowSameText = true)
+                                    Toast.makeText(this@IMEService, message, Toast.LENGTH_SHORT).show()
+                                }
+                            } else if (suggestions.isNotEmpty()) {
+                                val finalSuggestions = if (!isHenkan.get()) {
+                                    val filtered = suggestions.filter { it.length.toInt() > insertString.length }
+                                    if (filtered.isNotEmpty()) {
+                                        suggestionAdapter?.suggestions = filtered
+                                        suggestionAdapterFull?.suggestions = filtered
+                                        filteredCandidateList = filtered
+                                        filtered
+                                    } else {
+                                        suggestions
+                                    }
+                                } else {
+                                    suggestions
+                                }
+                                handleJapaneseModeSpaceKey(mainView, finalSuggestions, insertString)
+                            }
+                        }
+                        else -> {
+                            if (insertString.isNotEmpty() && suggestions.isNotEmpty()) {
+                                handleJapaneseModeSpaceKey(mainView, suggestions, insertString)
+                            }
+                        }
+                    }
+                }
+
+                override fun onTwoFingerPrevCandidate() {
+                    playSoundKeyInput()
+                    vibrateKeyInput()
+                    val insertString = inputString.value
+                    val suggestions = suggestionAdapter?.suggestions ?: emptyList()
+                    when (mainView.keyboardView.currentInputMode.value) {
+                        InputMode.ModeJapanese -> {
+                            if (insertString.isEmpty()) {
+                                if (preInputKatakanaMode == 0) {
+                                    preInputKatakanaMode = 1
+                                    val message = "カタカナ 全角"
+                                    announceTextForce(message, allowSameText = true)
+                                    Toast.makeText(this@IMEService, message, Toast.LENGTH_SHORT).show()
+                                } else {
+                                    preInputKatakanaMode = 0
+                                    val message = "ひらがな"
+                                    announceTextForce(message, allowSameText = true)
+                                    Toast.makeText(this@IMEService, message, Toast.LENGTH_SHORT).show()
+                                }
+                            } else if (!isHenkan.get()) {
+                                convertToZenkakuKatakana()
+                            } else if (suggestions.isNotEmpty()) {
+                                handleJapaneseModeSpaceKeyReverse(mainView, suggestions, insertString)
+                            }
+                        }
+                        InputMode.ModeEnglish -> {
+                            if (insertString.isNotEmpty() && !isHenkan.get()) {
+                                convertToZenkakuEnglish()
+                            } else if (insertString.isNotEmpty() && suggestions.isNotEmpty()) {
+                                handleJapaneseModeSpaceKeyReverse(mainView, suggestions, insertString)
+                            }
+                        }
+                        InputMode.ModeNumber -> {
+                            // 数字モードの上スワイプジェスチャーはなし
+                        }
+                    }
+                }
+            }
             onPassthroughServiceStateChanged()
             applyKeyboardTheme(
                 themeMode = keyboardThemeMode ?: "default",
@@ -6709,44 +6997,43 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
             suggestionRecyclerView.isVisible = true
 
             // TalkBackレイアウト読み上げ
-            val announcement = when (type) {
-                KeyboardType.TENKEY -> "テンキー"
-                KeyboardType.QWERTY -> "英語"
-                KeyboardType.ROMAJI -> "ローマ字入力"
-
-                KeyboardType.CUSTOM -> "カスタム"
-                KeyboardType.AYAME_TENKEY -> "アヤメテンキー"
-                KeyboardType.AYAME_QWERTY -> "アヤメ英語"
-                KeyboardType.AYAME_ROMAJI -> "アヤメローマ字入力"
-                KeyboardType.NUMERIC -> "数字専用キーボード"
-                KeyboardType.AYAME_NUMERIC -> "アヤメ数字専用キーボード"
-                KeyboardType.TABLET_KANA -> "タブレット用かなレイアウト"
-                KeyboardType.AYAME_TABLET_KANA -> "アヤメタブレット用かなレイアウト"
-                KeyboardType.BRAILLE -> {
-                    if (brailleView.inputProcessor.inputMode == BrailleInputMode.JAPANESE) {
-                        if (preInputKatakanaMode == 1 || preInputKatakanaMode == 2) {
-                            val widthState = if (preInputKatakanaMode == 2) "半角" else "全角"
-                            "点字キーボード カタカナ $widthState"
-                        } else {
-                            "点字キーボード ひらがな"
-                        }
+            val announcement = if (type == KeyboardType.BRAILLE) {
+                if (brailleView.inputProcessor.inputMode == BrailleInputMode.JAPANESE) {
+                    if (preInputKatakanaMode == 1 || preInputKatakanaMode == 2) {
+                        val widthState = if (preInputKatakanaMode == 2) "半角" else "全角"
+                        "点字キーボード カタカナ $widthState"
                     } else {
-                        val subMode = when (brailleView.inputProcessor.inputMode) {
-                            BrailleInputMode.ENGLISH -> {
-                                val widthState = if (brailleView.isZenkakuEnglishMode) "全角" else "半角"
-                                val capsState = if (brailleView.englishCapsState == 2) " キャプスロック" else ""
-                                "英語モード $widthState$capsState"
-                            }
-                            BrailleInputMode.NUMBER -> {
-                                val widthState = if (brailleView.isZenkakuNumberMode) "全角" else "半角"
-                                "数字モード $widthState"
-                            }
-                            else -> ""
-                        }
-                        "点字キーボード $subMode"
+                        "点字キーボード ひらがな"
                     }
+                } else {
+                    val subMode = when (brailleView.inputProcessor.inputMode) {
+                        BrailleInputMode.ENGLISH -> {
+                            val widthState = if (brailleView.isZenkakuEnglishMode) "全角" else "半角"
+                            val capsState = if (brailleView.englishCapsState == 2) " キャプスロック" else ""
+                            "英語モード $widthState$capsState"
+                        }
+                        BrailleInputMode.NUMBER -> {
+                            val widthState = if (brailleView.isZenkakuNumberMode) "全角" else "半角"
+                            "数字モード $widthState"
+                        }
+                        else -> ""
+                    }
+                    "点字キーボード $subMode"
                 }
-                KeyboardType.TENKEY_BETA -> "テンキーベータ"
+            } else {
+                val tenkeyInputMode = (if (isKeyboardFloatingMode == true) {
+                    floatingKeyboardBinding?.keyboardViewFloating?.currentInputMode?.value
+                } else {
+                    keyboardView.currentInputMode.value
+                }) ?: keyboardView.currentInputMode.value
+
+                KeyboardAnnouncementHelper.getKeyboardAnnouncement(
+                    type = type,
+                    tenkeyInputMode = tenkeyInputMode,
+                    preInputKatakanaMode = preInputKatakanaMode,
+                    isTenKeyCapsLock = isTenKeyEnglishCapsLock,
+                    isQwertyCapsLock = qwertyView.isCapsLockOn
+                )
             }
             announceText(announcement, delayMs = 150)
         }

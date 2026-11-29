@@ -1,21 +1,23 @@
 ﻿package com.kazumaproject.core.domain.braille
 
 /**
- * 6点点字の各点のビットマスクおよび関連定数
+ * 8点点字（6点＋ハンスペース同時押しによる⑦⑧拡張）の各点のビットマスクおよび関連定数
  */
 object BrailleDot {
-    // 6点点字の点ビットマスク
+    // 8点点字の点ビットマスク (Unicode 点字パターン U+2800..U+28FF と同一ビット配置)
     const val DOT_NONE = 0
-    const val DOT_1 = 1 shl 0 // 1  (左上)
-    const val DOT_2 = 1 shl 1 // 2  (左中)
-    const val DOT_3 = 1 shl 2 // 4  (左下)
-    const val DOT_4 = 1 shl 3 // 8  (右上)
-    const val DOT_5 = 1 shl 4 // 16 (右中)
-    const val DOT_6 = 1 shl 5 // 32 (右下)
+    const val DOT_1 = 1 shl 0 // 1   (左上)
+    const val DOT_2 = 1 shl 1 // 2   (左中)
+    const val DOT_3 = 1 shl 2 // 4   (左下)
+    const val DOT_4 = 1 shl 3 // 8   (右上)
+    const val DOT_5 = 1 shl 4 // 16  (右中)
+    const val DOT_6 = 1 shl 5 // 32  (右下)
+    const val DOT_7 = 1 shl 6 // 64  (左最下: 1打目のキー1〜3＋ハンスペース同時押し)
+    const val DOT_8 = 1 shl 7 // 128 (右最下: 2打目のキー1〜3＋ハンスペース同時押し)
 
     // 列マスク
-    const val LEFT_COLUMN_MASK = DOT_1 or DOT_2 or DOT_3    // 1 | 2 | 4 = 7
-    const val RIGHT_COLUMN_MASK = DOT_4 or DOT_5 or DOT_6   // 8 | 16 | 32 = 56
+    const val LEFT_COLUMN_MASK = DOT_1 or DOT_2 or DOT_3 or DOT_7   // 1 | 2 | 4 | 64 = 71
+    const val RIGHT_COLUMN_MASK = DOT_4 or DOT_5 or DOT_6 or DOT_8  // 8 | 16 | 32 | 128 = 184
 
     /**
      * キー番号（1〜3）から第1ストローク（左列: ①②③）のビットを計算

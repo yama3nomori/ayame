@@ -30,7 +30,7 @@ data class BraillePreviewState(
 )
 
 /**
- * 点字入力プロセッサ (2ストローク 6点点字ステートマシン)
+ * 点字入力プロセッサ (2ストローク 8点点字ステートマシン)
  */
 class BrailleInputProcessor(
     var inputMode: BrailleInputMode = BrailleInputMode.JAPANESE
@@ -46,31 +46,40 @@ class BrailleInputProcessor(
 
     /**
      * ストローク入力を処理する
+     * - ハンスペース単独（keyIndices が空）: その列は点なし（空列）
+     * - キー1〜3 とハンスペース同時押し: 1打目は +DOT_7、2打目は +DOT_8
+     *
      * @param isHalfSpace ハンスペースキーが押されたか
      * @param keyIndices 押下されたキー番号のセット（1, 2, 3）
      */
     fun processStroke(isHalfSpace: Boolean, keyIndices: Set<Int>): BrailleInputResult {
         return if (currentStep == BrailleStrokeStep.FIRST_STROKE) {
-            // 第1ストローク（左側列: ①②③）
-            leftDots = if (isHalfSpace) {
+            // 第1ストローク（左側列: ①②③ + 同時押し⑦）
+            leftDots = if (keyIndices.isEmpty()) {
                 BrailleDot.DOT_NONE
             } else {
                 var dots = BrailleDot.DOT_NONE
                 for (key in keyIndices) {
                     dots = dots or BrailleDot.keyToLeftDot(key)
                 }
+                if (isHalfSpace && dots != BrailleDot.DOT_NONE) {
+                    dots = dots or BrailleDot.DOT_7
+                }
                 dots
             }
             currentStep = BrailleStrokeStep.SECOND_STROKE
             BrailleInputResult.StrokeAdvance(leftDots)
         } else {
-            // 第2ストローク（右側列: ④⑤⑥）
-            val rightDots = if (isHalfSpace) {
+            // 第2ストローク（右側列: ④⑤⑥ + 同時押し⑧）
+            val rightDots = if (keyIndices.isEmpty()) {
                 BrailleDot.DOT_NONE
             } else {
                 var dots = BrailleDot.DOT_NONE
                 for (key in keyIndices) {
                     dots = dots or BrailleDot.keyToRightDot(key)
+                }
+                if (isHalfSpace && dots != BrailleDot.DOT_NONE) {
+                    dots = dots or BrailleDot.DOT_8
                 }
                 dots
             }
@@ -80,7 +89,7 @@ class BrailleInputProcessor(
             currentStep = BrailleStrokeStep.FIRST_STROKE
             leftDots = BrailleDot.DOT_NONE
 
-            // 6点コードから文字・操作を解決
+            // 8点コードから文字・操作を解決
             resolveFullCode(fullCode)
         }
     }

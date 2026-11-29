@@ -6,9 +6,11 @@ import com.kazumaproject.core.domain.braille.BrailleDot.DOT_3
 import com.kazumaproject.core.domain.braille.BrailleDot.DOT_4
 import com.kazumaproject.core.domain.braille.BrailleDot.DOT_5
 import com.kazumaproject.core.domain.braille.BrailleDot.DOT_6
+import com.kazumaproject.core.domain.braille.BrailleDot.DOT_7
+import com.kazumaproject.core.domain.braille.BrailleDot.DOT_8
 
 /**
- * 点字コード（6ビット）と文字のマッピングおよび合成ロジック
+ * 点字コード（8ビット: 6点＋ハンスペース同時押しによる⑦⑧拡張）と文字のマッピングおよび合成ロジック
  */
 object BrailleTable {
 
@@ -70,7 +72,7 @@ object BrailleTable {
         DOT_1 or DOT_2 or DOT_3 or DOT_5 or DOT_6 to "み",
         DOT_1 or DOT_3 or DOT_4 or DOT_5 or DOT_6 to "む",
         DOT_1 or DOT_2 or DOT_3 or DOT_4 or DOT_5 or DOT_6 to "め",
-        DOT_2 or DOT_3 or DOT_5 or DOT_6 to "も",
+        DOT_2 or DOT_3 or DOT_4 or DOT_5 or DOT_6 to "も",
 
         // ら行 (+⑤)
         DOT_1 or DOT_5 to "ら",
@@ -89,12 +91,47 @@ object BrailleTable {
         DOT_3 or DOT_5 to "を",
         DOT_3 or DOT_5 or DOT_6 to "ん",
 
-        // 記号
+        // 記号（基本6点）
         DOT_2 or DOT_5 to "ー",                                   // 長音符 (②⑤)
         DOT_2 to "っ",                                            // 促音符 (②)
         DOT_2 or DOT_5 or DOT_6 to "。",                          // 句点 (②⑤⑥)
         DOT_2 or DOT_6 to "？",                                    // 疑問符 (②⑥)
-        DOT_2 or DOT_3 or DOT_5 to "！"                            // 感嘆符 (②③⑤)
+        DOT_2 or DOT_3 or DOT_5 to "！",                           // 感嘆符 (②③⑤)
+        DOT_2 or DOT_3 to "；",                                    // セミコロン (②③)
+        DOT_3 or DOT_6 to "「",                                    // 始めかぎ括弧 (③⑥)
+        DOT_2 or DOT_3 or DOT_6 to "『",                           // 始め二重かぎ括弧 (②③⑥)
+        DOT_2 or DOT_3 or DOT_5 or DOT_6 to "（",                  // 始め丸括弧 (②③⑤⑥)
+        DOT_4 or DOT_5 or DOT_6 to "＿",                           // アンダースコア (④⑤⑥)
+
+        // 記号（⑦⑧独自拡張: 1打目同時押し=⑦, 2打目同時押し=⑧）
+        DOT_5 or DOT_6 or DOT_8 to "、",                           // 読点 (⑤⑥⑧: 外字符⑤⑥との競合回避)
+        DOT_5 or DOT_8 to "・",                                    // 中点 (⑤⑧: 濁点⑤との競合回避)
+        DOT_3 or DOT_6 or DOT_8 to "」",                           // 終わりかぎ括弧 (③⑥⑧)
+        DOT_2 or DOT_3 or DOT_6 or DOT_8 to "』",                  // 終わり二重かぎ括弧 (②③⑥⑧)
+        DOT_2 or DOT_3 or DOT_5 or DOT_6 or DOT_8 to "）",         // 終わり丸括弧 (②③⑤⑥⑧)
+        DOT_2 or DOT_3 or DOT_6 or DOT_7 to "【",                  // 始めすみ付き括弧 (②③⑥⑦)
+        DOT_2 or DOT_3 or DOT_6 or DOT_7 or DOT_8 to "】",         // 終わりすみ付き括弧 (②③⑥⑦⑧)
+        DOT_2 or DOT_6 or DOT_7 to "［",                           // 始め角括弧 (②⑥⑦)
+        DOT_2 or DOT_6 or DOT_7 or DOT_8 to "］",                  // 終わり角括弧 (②⑥⑦⑧)
+        DOT_1 or DOT_2 or DOT_6 or DOT_7 to "＜",                  // 小なり (①②⑥⑦)
+        DOT_3 or DOT_4 or DOT_5 or DOT_8 to "＞",                  // 大なり (③④⑤⑧)
+        DOT_2 or DOT_5 or DOT_8 to "〜",                           // 波ダッシュ (②⑤⑧)
+        DOT_2 or DOT_5 or DOT_7 to "…",                           // 三点リーダー (②⑤⑦)
+        DOT_2 or DOT_5 or DOT_7 or DOT_8 to "：",                  // コロン (②⑤⑦⑧)
+        DOT_3 or DOT_6 or DOT_7 to "－",                           // ハイフン・マイナス (③⑥⑦)
+        DOT_2 or DOT_3 or DOT_5 or DOT_8 to "＋",                  // プラス (②③⑤⑧)
+        DOT_1 or DOT_6 or DOT_8 to "×",                           // 掛ける (①⑥⑧)
+        DOT_2 or DOT_5 or DOT_6 or DOT_8 to "÷",                  // 割る (②⑤⑥⑧)
+        DOT_2 or DOT_3 or DOT_5 or DOT_6 or DOT_7 to "＝",         // イコール (②③⑤⑥⑦)
+        DOT_3 or DOT_4 or DOT_8 to "／",                           // スラッシュ (③④⑧)
+        DOT_4 or DOT_8 to "＠",                                    // アットマーク (④⑧)
+        DOT_3 or DOT_4 or DOT_5 or DOT_6 or DOT_8 to "＃",         // シャープ (③④⑤⑥⑧)
+        DOT_1 or DOT_4 or DOT_6 or DOT_8 to "％",                  // パーセント (①④⑥⑧)
+        DOT_1 or DOT_2 or DOT_3 or DOT_4 or DOT_6 or DOT_8 to "＆", // アンド (①②③④⑥⑧)
+        DOT_1 or DOT_6 or DOT_7 to "＊",                           // アスタリスク (①⑥⑦)
+        DOT_1 or DOT_2 or DOT_5 or DOT_6 or DOT_8 to "￥",         // 円記号 (①②⑤⑥⑧)
+        DOT_3 or DOT_7 to "’",                                    // シングルクォート (③⑦)
+        DOT_6 or DOT_8 to "”"                                     // ダブルクォート (⑥⑧)
     )
 
     // 濁点合成マップ (基本文字 -> 濁音)
@@ -163,12 +200,40 @@ object BrailleTable {
         DOT_1 or DOT_3 or DOT_4 or DOT_6 to "x",
         DOT_1 or DOT_3 or DOT_4 or DOT_5 or DOT_6 to "y",
         DOT_1 or DOT_3 or DOT_5 or DOT_6 to "z",
-        // 英語記号
+        // 英語記号（基本6点）
         DOT_2 to ",",
         DOT_2 or DOT_5 or DOT_6 to ".",
         DOT_2 or DOT_3 or DOT_6 to "?",
         DOT_2 or DOT_3 or DOT_5 to "!",
-        DOT_3 or DOT_6 to "-"
+        DOT_3 or DOT_6 to "-",
+        DOT_2 or DOT_3 to ";",
+        DOT_2 or DOT_5 to ":",
+        DOT_3 to "'",
+        DOT_5 to "\"",
+        DOT_3 or DOT_4 to "/",
+        DOT_4 to "@",
+        DOT_3 or DOT_4 or DOT_5 or DOT_6 to "#",
+        DOT_1 or DOT_2 or DOT_4 or DOT_6 to "$",
+        DOT_1 or DOT_4 or DOT_6 to "%",
+        DOT_1 or DOT_2 or DOT_3 or DOT_4 or DOT_6 to "&",
+        DOT_1 or DOT_6 to "*",
+        DOT_3 or DOT_4 or DOT_6 to "+",
+        DOT_2 or DOT_3 or DOT_5 or DOT_6 to "=",
+        DOT_1 or DOT_2 or DOT_6 to "<",
+        DOT_3 or DOT_4 or DOT_5 to ">",
+        DOT_1 or DOT_2 or DOT_3 or DOT_5 or DOT_6 to "(",
+        DOT_2 or DOT_3 or DOT_4 or DOT_5 or DOT_6 to ")",
+        DOT_2 or DOT_4 or DOT_6 to "[",
+        DOT_1 or DOT_2 or DOT_4 or DOT_5 or DOT_6 to "]",
+        DOT_1 or DOT_2 or DOT_5 or DOT_6 to "\\",
+        DOT_4 or DOT_5 to "^",
+        DOT_4 or DOT_5 or DOT_6 to "_",
+        DOT_4 or DOT_6 to "~",
+        // 英語記号（⑦⑧独自拡張）
+        DOT_3 or DOT_7 to "`",
+        DOT_2 or DOT_4 or DOT_6 or DOT_7 to "{",
+        DOT_1 or DOT_2 or DOT_4 or DOT_5 or DOT_6 or DOT_8 to "}",
+        DOT_4 or DOT_5 or DOT_6 or DOT_8 to "|"
     )
 
     // 数字テーブル
@@ -183,9 +248,27 @@ object BrailleTable {
         DOT_1 or DOT_2 or DOT_5 to "8",
         DOT_2 or DOT_4 to "9",
         DOT_2 or DOT_4 or DOT_5 to "0",
+        // 数字記号（基本6点: 英語モードと統一）
         DOT_2 to ",",
         DOT_2 or DOT_5 or DOT_6 to ".",
-        DOT_3 or DOT_6 to "-"
+        DOT_3 or DOT_6 to "-",
+        DOT_3 or DOT_4 or DOT_6 to "+",
+        DOT_1 or DOT_6 to "*",
+        DOT_3 or DOT_4 to "/",
+        DOT_2 or DOT_3 or DOT_5 or DOT_6 to "=",
+        DOT_1 or DOT_4 or DOT_6 to "%",
+        DOT_2 or DOT_5 to ":",
+        DOT_1 or DOT_2 or DOT_3 or DOT_5 or DOT_6 to "(",
+        DOT_2 or DOT_3 or DOT_4 or DOT_5 or DOT_6 to ")",
+        DOT_3 or DOT_4 or DOT_5 or DOT_6 to "#",
+        DOT_1 or DOT_2 or DOT_4 or DOT_6 to "$",
+        DOT_1 or DOT_2 or DOT_5 or DOT_6 to "¥",
+        DOT_1 or DOT_2 or DOT_6 to "<",
+        DOT_3 or DOT_4 or DOT_5 to ">",
+        DOT_4 or DOT_6 to "~",
+        // 数字記号（⑦⑧独自拡張: 日本語モードと統一）
+        DOT_1 or DOT_6 or DOT_8 to "×",
+        DOT_2 or DOT_5 or DOT_6 or DOT_8 to "÷"
     )
 
     /**

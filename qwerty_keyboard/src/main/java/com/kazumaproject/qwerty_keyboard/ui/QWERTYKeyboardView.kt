@@ -83,6 +83,8 @@ class QWERTYKeyboardView @JvmOverloads constructor(
     private lateinit var binding: QwertyLayoutBinding
     private val qwertyKeyMap = QWERTYKeyMap()
     private var capsLockState = CapsLockState()
+    val isCapsLockOn: Boolean
+        get() = capsLockState.capsLockOn
 
     private var themeMode: String = "default"
     private var isNightMode: Boolean = false

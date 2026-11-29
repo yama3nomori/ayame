@@ -506,7 +506,7 @@ class BrailleKeyboardView @JvmOverloads constructor(
                 4 -> {
                     titleView.text = "半"
                     titleView.textSize = 24f
-                    subView.text = "ハンスペース"
+                    subView.text = "半 / ⑦⑧"
                 }
             }
         }
@@ -1095,7 +1095,7 @@ class BrailleKeyboardView @JvmOverloads constructor(
             1 -> if (inputProcessor.currentStep == BrailleStrokeStep.FIRST_STROKE) "1の点" else "4の点"
             2 -> if (inputProcessor.currentStep == BrailleStrokeStep.FIRST_STROKE) "2の点" else "5の点"
             3 -> if (inputProcessor.currentStep == BrailleStrokeStep.FIRST_STROKE) "3の点" else "6の点"
-            4 -> "ハンスペース"
+            4 -> if (inputProcessor.currentStep == BrailleStrokeStep.FIRST_STROKE) "ハンスペース、7の点" else "ハンスペース、8の点"
             else -> return
         }
         announceForAccessibility(name)
@@ -1940,17 +1940,20 @@ class BrailleKeyboardView @JvmOverloads constructor(
         }
         binding.brailleStatusBadge.text = statusText
 
-        // 6点ドットの更新
+        // 8点ドットの更新
         val dot1On = (state.leftDots and BrailleDot.DOT_1) != 0
         val dot2On = (state.leftDots and BrailleDot.DOT_2) != 0
         val dot3On = (state.leftDots and BrailleDot.DOT_3) != 0
+        val dot7On = (state.leftDots and BrailleDot.DOT_7) != 0
 
         binding.dot1.setBackgroundResource(if (dot1On) R.drawable.braille_dot_on else R.drawable.braille_dot_off)
         binding.dot2.setBackgroundResource(if (dot2On) R.drawable.braille_dot_on else R.drawable.braille_dot_off)
         binding.dot3.setBackgroundResource(if (dot3On) R.drawable.braille_dot_on else R.drawable.braille_dot_off)
+        binding.dot7.setBackgroundResource(if (dot7On) R.drawable.braille_dot_on else R.drawable.braille_dot_off)
         binding.dot4.setBackgroundResource(R.drawable.braille_dot_off)
         binding.dot5.setBackgroundResource(R.drawable.braille_dot_off)
         binding.dot6.setBackgroundResource(R.drawable.braille_dot_off)
+        binding.dot8.setBackgroundResource(R.drawable.braille_dot_off)
 
         binding.braillePreviewBar.contentDescription = "点字入力 ${binding.brailleModeBadge.text} $statusText"
     }

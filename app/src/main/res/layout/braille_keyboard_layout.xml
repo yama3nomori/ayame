@@ -47,23 +47,30 @@
 
                 <View
                     android:id="@+id/dot_1"
-                    android:layout_width="8dp"
-                    android:layout_height="8dp"
-                    android:layout_margin="2dp"
+                    android:layout_width="6dp"
+                    android:layout_height="6dp"
+                    android:layout_margin="1.5dp"
                     android:background="@drawable/braille_dot_off" />
 
                 <View
                     android:id="@+id/dot_2"
-                    android:layout_width="8dp"
-                    android:layout_height="8dp"
-                    android:layout_margin="2dp"
+                    android:layout_width="6dp"
+                    android:layout_height="6dp"
+                    android:layout_margin="1.5dp"
                     android:background="@drawable/braille_dot_off" />
 
                 <View
                     android:id="@+id/dot_3"
-                    android:layout_width="8dp"
-                    android:layout_height="8dp"
-                    android:layout_margin="2dp"
+                    android:layout_width="6dp"
+                    android:layout_height="6dp"
+                    android:layout_margin="1.5dp"
+                    android:background="@drawable/braille_dot_off" />
+
+                <View
+                    android:id="@+id/dot_7"
+                    android:layout_width="6dp"
+                    android:layout_height="6dp"
+                    android:layout_margin="1.5dp"
                     android:background="@drawable/braille_dot_off" />
             </LinearLayout>
 
@@ -75,23 +82,30 @@
 
                 <View
                     android:id="@+id/dot_4"
-                    android:layout_width="8dp"
-                    android:layout_height="8dp"
-                    android:layout_margin="2dp"
+                    android:layout_width="6dp"
+                    android:layout_height="6dp"
+                    android:layout_margin="1.5dp"
                     android:background="@drawable/braille_dot_off" />
 
                 <View
                     android:id="@+id/dot_5"
-                    android:layout_width="8dp"
-                    android:layout_height="8dp"
-                    android:layout_margin="2dp"
+                    android:layout_width="6dp"
+                    android:layout_height="6dp"
+                    android:layout_margin="1.5dp"
                     android:background="@drawable/braille_dot_off" />
 
                 <View
                     android:id="@+id/dot_6"
-                    android:layout_width="8dp"
-                    android:layout_height="8dp"
-                    android:layout_margin="2dp"
+                    android:layout_width="6dp"
+                    android:layout_height="6dp"
+                    android:layout_margin="1.5dp"
+                    android:background="@drawable/braille_dot_off" />
+
+                <View
+                    android:id="@+id/dot_8"
+                    android:layout_width="6dp"
+                    android:layout_height="6dp"
+                    android:layout_margin="1.5dp"
                     android:background="@drawable/braille_dot_off" />
             </LinearLayout>
         </LinearLayout>
