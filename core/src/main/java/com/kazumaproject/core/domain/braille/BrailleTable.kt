@@ -98,31 +98,32 @@ object BrailleTable {
         DOT_2 or DOT_6 to "？",                                    // 疑問符 (②⑥)
         DOT_2 or DOT_3 or DOT_5 to "！",                           // 感嘆符 (②③⑤)
         DOT_2 or DOT_3 to "；",                                    // セミコロン (②③)
-        DOT_3 or DOT_6 to "「",                                    // 始めかぎ括弧 (③⑥)
-        DOT_2 or DOT_3 or DOT_6 to "『",                           // 始め二重かぎ括弧 (②③⑥)
-        DOT_2 or DOT_3 or DOT_5 or DOT_6 to "（",                  // 始め丸括弧 (②③⑤⑥)
+        DOT_3 or DOT_6 to "－",                                    // ハイフン・マイナス (③⑥)
+        DOT_2 or DOT_3 or DOT_5 or DOT_6 to "＝",                  // イコール (②③⑤⑥)
         DOT_4 or DOT_5 or DOT_6 to "＿",                           // アンダースコア (④⑤⑥)
 
         // 記号（⑦⑧独自拡張: 1打目同時押し=⑦, 2打目同時押し=⑧）
+        // 括弧類は「開き=⑦、閉じ=⑧」で統一
         DOT_5 or DOT_6 or DOT_8 to "、",                           // 読点 (⑤⑥⑧: 外字符⑤⑥との競合回避)
         DOT_5 or DOT_8 to "・",                                    // 中点 (⑤⑧: 濁点⑤との競合回避)
+        DOT_3 or DOT_6 or DOT_7 to "「",                           // 始めかぎ括弧 (③⑥⑦)
         DOT_3 or DOT_6 or DOT_8 to "」",                           // 終わりかぎ括弧 (③⑥⑧)
+        DOT_2 or DOT_3 or DOT_6 or DOT_7 to "『",                  // 始め二重かぎ括弧 (②③⑥⑦)
         DOT_2 or DOT_3 or DOT_6 or DOT_8 to "』",                  // 終わり二重かぎ括弧 (②③⑥⑧)
+        DOT_2 or DOT_3 or DOT_5 or DOT_6 or DOT_7 to "（",         // 始め丸括弧 (②③⑤⑥⑦)
         DOT_2 or DOT_3 or DOT_5 or DOT_6 or DOT_8 to "）",         // 終わり丸括弧 (②③⑤⑥⑧)
-        DOT_2 or DOT_3 or DOT_6 or DOT_7 to "【",                  // 始めすみ付き括弧 (②③⑥⑦)
-        DOT_2 or DOT_3 or DOT_6 or DOT_7 or DOT_8 to "】",         // 終わりすみ付き括弧 (②③⑥⑦⑧)
+        DOT_3 or DOT_5 or DOT_6 or DOT_7 to "【",                  // 始めすみ付き括弧 (③⑤⑥⑦)
+        DOT_3 or DOT_5 or DOT_6 or DOT_8 to "】",                  // 終わりすみ付き括弧 (③⑤⑥⑧)
         DOT_2 or DOT_6 or DOT_7 to "［",                           // 始め角括弧 (②⑥⑦)
-        DOT_2 or DOT_6 or DOT_7 or DOT_8 to "］",                  // 終わり角括弧 (②⑥⑦⑧)
+        DOT_2 or DOT_6 or DOT_8 to "］",                           // 終わり角括弧 (②⑥⑧)
         DOT_1 or DOT_2 or DOT_6 or DOT_7 to "＜",                  // 小なり (①②⑥⑦)
         DOT_3 or DOT_4 or DOT_5 or DOT_8 to "＞",                  // 大なり (③④⑤⑧)
         DOT_2 or DOT_5 or DOT_8 to "〜",                           // 波ダッシュ (②⑤⑧)
         DOT_2 or DOT_5 or DOT_7 to "…",                           // 三点リーダー (②⑤⑦)
         DOT_2 or DOT_5 or DOT_7 or DOT_8 to "：",                  // コロン (②⑤⑦⑧)
-        DOT_3 or DOT_6 or DOT_7 to "－",                           // ハイフン・マイナス (③⑥⑦)
         DOT_2 or DOT_3 or DOT_5 or DOT_8 to "＋",                  // プラス (②③⑤⑧)
         DOT_1 or DOT_6 or DOT_8 to "×",                           // 掛ける (①⑥⑧)
         DOT_2 or DOT_5 or DOT_6 or DOT_8 to "÷",                  // 割る (②⑤⑥⑧)
-        DOT_2 or DOT_3 or DOT_5 or DOT_6 or DOT_7 to "＝",         // イコール (②③⑤⑥⑦)
         DOT_3 or DOT_4 or DOT_8 to "／",                           // スラッシュ (③④⑧)
         DOT_4 or DOT_8 to "＠",                                    // アットマーク (④⑧)
         DOT_3 or DOT_4 or DOT_5 or DOT_6 or DOT_8 to "＃",         // シャープ (③④⑤⑥⑧)
@@ -172,7 +173,13 @@ object BrailleTable {
         "は" to "ぴゃ", "ひ" to "ぴゃ", "ふ" to "ぴゅ", "へ" to "ぴぇ", "ほ" to "ぴょ"
     )
 
-    // 英語アルファベットテーブル
+    // 情報処理用点字（日本の6点コンピュータ点字）英語モード2マス記号の前置符コード
+    const val CODE_EN_DOT5_PREFIX = DOT_5                   // 16: ⑤ (: ? ` _ ~)
+    const val CODE_EN_EQUALS_PREFIX = DOT_2 or DOT_5        // 18: ②⑤ (= の1マス目)
+    const val CODE_EN_LESS_PREFIX = DOT_3 or DOT_5          // 20: ③⑤ (< の1マス目)
+    const val CODE_EN_GREATER_PREFIX = DOT_2 or DOT_6       // 34: ②⑥ (> の1マス目)
+
+    // 英語アルファベット・記号テーブル（日本の6点コンピュータ点字＝情報処理用点字準拠）
     val ENGLISH_MAP: Map<Int, String> = mapOf(
         DOT_1 to "a",
         DOT_1 or DOT_2 to "b",
@@ -200,43 +207,50 @@ object BrailleTable {
         DOT_1 or DOT_3 or DOT_4 or DOT_6 to "x",
         DOT_1 or DOT_3 or DOT_4 or DOT_5 or DOT_6 to "y",
         DOT_1 or DOT_3 or DOT_5 or DOT_6 to "z",
-        // 英語記号（基本6点）
-        DOT_2 to ",",
-        DOT_2 or DOT_5 or DOT_6 to ".",
-        DOT_2 or DOT_3 or DOT_6 to "?",
-        DOT_2 or DOT_3 or DOT_5 to "!",
-        DOT_3 or DOT_6 to "-",
-        DOT_2 or DOT_3 to ";",
-        DOT_2 or DOT_5 to ":",
-        DOT_3 to "'",
-        DOT_5 to "\"",
-        DOT_3 or DOT_4 to "/",
-        DOT_4 to "@",
-        DOT_3 or DOT_4 or DOT_5 or DOT_6 to "#",
-        DOT_1 or DOT_2 or DOT_4 or DOT_6 to "$",
-        DOT_1 or DOT_4 or DOT_6 to "%",
-        DOT_1 or DOT_2 or DOT_3 or DOT_4 or DOT_6 to "&",
-        DOT_1 or DOT_6 to "*",
-        DOT_3 or DOT_4 or DOT_6 to "+",
-        DOT_2 or DOT_3 or DOT_5 or DOT_6 to "=",
-        DOT_1 or DOT_2 or DOT_6 to "<",
-        DOT_3 or DOT_4 or DOT_5 to ">",
-        DOT_1 or DOT_2 or DOT_3 or DOT_5 or DOT_6 to "(",
-        DOT_2 or DOT_3 or DOT_4 or DOT_5 or DOT_6 to ")",
-        DOT_2 or DOT_4 or DOT_6 to "[",
-        DOT_1 or DOT_2 or DOT_4 or DOT_5 or DOT_6 to "]",
-        DOT_1 or DOT_2 or DOT_5 or DOT_6 to "\\",
-        DOT_4 or DOT_5 to "^",
-        DOT_4 or DOT_5 or DOT_6 to "_",
-        DOT_4 or DOT_6 to "~",
-        // 英語記号（⑦⑧独自拡張）
-        DOT_3 or DOT_7 to "`",
-        DOT_2 or DOT_4 or DOT_6 or DOT_7 to "{",
-        DOT_1 or DOT_2 or DOT_4 or DOT_5 or DOT_6 or DOT_8 to "}",
-        DOT_4 or DOT_5 or DOT_6 or DOT_8 to "|"
+        // 情報処理用点字 1マス記号 (24記号)
+        DOT_2 to ",",                                              // コンマ (②)
+        DOT_2 or DOT_5 or DOT_6 to ".",                            // ピリオド (②⑤⑥)
+        DOT_2 or DOT_3 to ";",                                     // セミコロン (②③)
+        DOT_2 or DOT_3 or DOT_5 to "!",                            // 感嘆符 (②③⑤)
+        DOT_2 or DOT_4 or DOT_6 to "@",                            // アットマーク (②④⑥)
+        DOT_1 or DOT_4 or DOT_6 to "#",                            // シャープ・番号記号 (①④⑥)
+        DOT_1 or DOT_2 or DOT_4 or DOT_6 to "\\",                  // バックスラッシュ・円記号 (①②④⑥)
+        DOT_1 or DOT_4 or DOT_5 or DOT_6 to "$",                   // ドル記号 (①④⑤⑥)
+        DOT_1 or DOT_2 or DOT_4 or DOT_5 or DOT_6 to "%",          // パーセント (①②④⑤⑥)
+        DOT_1 or DOT_2 or DOT_3 or DOT_4 or DOT_6 to "&",          // アンパサンド (①②③④⑥)
+        DOT_1 or DOT_6 to "*",                                     // アスタリスク (①⑥)
+        DOT_1 or DOT_2 or DOT_5 or DOT_6 to "|",                   // 縦線・パイプ (①②⑤⑥)
+        DOT_3 or DOT_4 or DOT_6 to "+",                            // プラス (③④⑥)
+        DOT_3 or DOT_6 to "-",                                     // ハイフン・マイナス (③⑥)
+        DOT_3 or DOT_4 to "/",                                     // スラッシュ (③④)
+        DOT_2 or DOT_3 or DOT_5 or DOT_6 to "\"",                  // ダブルクォーテーション (②③⑤⑥)
+        DOT_3 to "'",                                              // アポストロフィ (③)
+        DOT_4 or DOT_5 to "^",                                     // ハット記号・べき乗 (④⑤)
+        DOT_2 or DOT_3 or DOT_6 to "(",                            // 開き丸括弧 (②③⑥)
+        DOT_3 or DOT_5 or DOT_6 to ")",                            // 閉じ丸括弧 (③⑤⑥)
+        DOT_1 or DOT_2 or DOT_3 or DOT_5 or DOT_6 to "[",          // 開き角括弧 (①②③⑤⑥)
+        DOT_2 or DOT_3 or DOT_4 or DOT_5 or DOT_6 to "]",          // 閉じ角括弧 (②③④⑤⑥)
+        DOT_1 or DOT_2 or DOT_6 to "{",                            // 開き波括弧 (①②⑥)
+        DOT_3 or DOT_4 or DOT_5 to "}"                             // 閉じ波括弧 (③④⑤)
     )
 
-    // 数字テーブル
+    // 情報処理用点字 英語モード2マス記号マップ（前置符 ⑤ + 2マス目）
+    val ENGLISH_DOT5_MAP: Map<Int, String> = mapOf(
+        DOT_2 to ":",                                              // コロン (⑤ → ②)
+        DOT_2 or DOT_3 or DOT_6 to "?",                            // 疑問符 (⑤ → ②③⑥)
+        DOT_1 or DOT_5 to "`",                                     // バッククォート (⑤ → ①⑤)
+        DOT_3 or DOT_6 to "_",                                     // アンダースコア (⑤ → ③⑥)
+        DOT_1 or DOT_4 to "~"                                      // チルダ (⑤ → ①④)
+    )
+
+    // 数学・理科点字（日本の算数・数学・理科の点字記号）2マス記号の前置符コード
+    const val CODE_NUM_DOT5_PREFIX = DOT_5                  // 16: ⑤ (× ÷ : ± ∓ ・ { } ~ ∞)
+    const val CODE_NUM_EQUALS_PREFIX = DOT_2 or DOT_5       // 18: ②⑤ (= ≠ ≒ ≡ → ← ⇄)
+    const val CODE_NUM_DOT4_PREFIX = DOT_4                  // 8:  ④ (< > ≦ ≧ ∠ △ ⊥ ∥ ∽ ∴ ∵)
+    const val CODE_NUM_UNIT_PREFIX = DOT_5 or DOT_6         // 48: ⑤⑥ (% ‰ ° ℃ ′ ″ # $ ¥)
+    const val CODE_NUM_GREEK_PREFIX = DOT_4 or DOT_6        // 40: ④⑥ (ギリシャ文字符: α β γ Δ θ λ μ π σ Ω)
+
+    // 数字テーブル（日本の算数・数学・理科の点字記号準拠）
     val NUMBER_MAP: Map<Int, String> = mapOf(
         DOT_1 to "1",
         DOT_1 or DOT_2 to "2",
@@ -248,27 +262,88 @@ object BrailleTable {
         DOT_1 or DOT_2 or DOT_5 to "8",
         DOT_2 or DOT_4 to "9",
         DOT_2 or DOT_4 or DOT_5 to "0",
-        // 数字記号（基本6点: 英語モードと統一）
-        DOT_2 to ",",
-        DOT_2 or DOT_5 or DOT_6 to ".",
-        DOT_3 or DOT_6 to "-",
-        DOT_3 or DOT_4 or DOT_6 to "+",
-        DOT_1 or DOT_6 to "*",
-        DOT_3 or DOT_4 to "/",
-        DOT_2 or DOT_3 or DOT_5 or DOT_6 to "=",
-        DOT_1 or DOT_4 or DOT_6 to "%",
-        DOT_2 or DOT_5 to ":",
-        DOT_1 or DOT_2 or DOT_3 or DOT_5 or DOT_6 to "(",
-        DOT_2 or DOT_3 or DOT_4 or DOT_5 or DOT_6 to ")",
-        DOT_3 or DOT_4 or DOT_5 or DOT_6 to "#",
-        DOT_1 or DOT_2 or DOT_4 or DOT_6 to "$",
-        DOT_1 or DOT_2 or DOT_5 or DOT_6 to "¥",
-        DOT_1 or DOT_2 or DOT_6 to "<",
-        DOT_3 or DOT_4 or DOT_5 to ">",
-        DOT_4 or DOT_6 to "~",
-        // 数字記号（⑦⑧独自拡張: 日本語モードと統一）
-        DOT_1 or DOT_6 or DOT_8 to "×",
-        DOT_2 or DOT_5 or DOT_6 or DOT_8 to "÷"
+        // 算数・数学・理科 1マス記号
+        DOT_2 to ".",                                              // 小数点 (②)
+        DOT_3 to ",",                                              // 位取り点・コンマ (③)
+        DOT_2 or DOT_6 to "+",                                     // 足す・正符号 (②⑥)
+        DOT_3 or DOT_5 to "-",                                     // 引く・負符号 (③⑤)
+        DOT_3 or DOT_4 to "/",                                     // 分数線 (③④)
+        DOT_1 or DOT_6 to "*",                                     // 乗算アスタリスク (①⑥)
+        DOT_4 or DOT_5 to "^",                                     // 累乗・べき乗 (④⑤)
+        DOT_3 or DOT_4 or DOT_5 to "√",                            // 根号・ルート (③④⑤)
+        DOT_2 or DOT_3 or DOT_6 to "(",                            // 開き丸括弧 (②③⑥)
+        DOT_3 or DOT_5 or DOT_6 to ")",                            // 閉じ丸括弧 (③⑤⑥)
+        DOT_1 or DOT_2 or DOT_3 or DOT_5 or DOT_6 to "[",          // 開き角括弧・大括弧 (①②③⑤⑥)
+        DOT_2 or DOT_3 or DOT_4 or DOT_5 or DOT_6 to "]",          // 閉じ角括弧・大括弧 (②③④⑤⑥)
+        DOT_1 or DOT_2 or DOT_5 or DOT_6 to "|",                   // 絶対値・縦線 (①②⑤⑥)
+        DOT_2 or DOT_3 or DOT_5 to "!"                             // 階乗 (②③⑤)
+    )
+
+    // 数学・理科 2マス記号マップ（前置符 ⑤ + 2マス目）
+    val NUMBER_DOT5_MAP: Map<Int, String> = mapOf(
+        DOT_1 or DOT_6 to "×",                                     // 掛ける (⑤ → ①⑥)
+        DOT_3 or DOT_4 to "÷",                                     // 割る (⑤ → ③④)
+        DOT_2 to ":",                                              // 比の記号 (⑤ → ②)
+        DOT_2 or DOT_6 to "±",                                     // プラスマイナス (⑤ → ②⑥)
+        DOT_3 or DOT_5 to "∓",                                     // マイナスプラス (⑤ → ③⑤)
+        DOT_3 to "・",                                             // 積の中点 (⑤ → ③)
+        DOT_1 or DOT_2 or DOT_6 to "{",                            // 開き中括弧 (⑤ → ①②⑥)
+        DOT_3 or DOT_4 or DOT_5 to "}",                            // 閉じ中括弧 (⑤ → ③④⑤)
+        DOT_1 or DOT_4 to "~",                                     // チルダ・範囲 (⑤ → ①④)
+        DOT_1 or DOT_2 or DOT_3 or DOT_4 or DOT_5 or DOT_6 to "∞"  // 無限大 (⑤ → ①②③④⑤⑥)
+    )
+
+    // 数学・理科 2マス記号マップ（前置符 ②⑤ + 2マス目: 等号・関係・矢印）
+    val NUMBER_EQUALS_MAP: Map<Int, String> = mapOf(
+        DOT_2 or DOT_5 to "=",                                     // 等号 (②⑤ → ②⑤)
+        DOT_3 or DOT_4 to "≠",                                     // ノットイコール (②⑤ → ③④)
+        DOT_1 or DOT_4 to "≒",                                     // ニアリーイコール (②⑤ → ①④)
+        DOT_2 or DOT_3 or DOT_5 or DOT_6 to "≡",                   // 合同・恒等 (②⑤ → ②③⑤⑥)
+        DOT_1 or DOT_3 or DOT_5 to "→",                            // 右矢印・反応式 (②⑤ → ①③⑤)
+        DOT_2 or DOT_4 or DOT_6 to "←",                            // 左矢印 (②⑤ → ②④⑥)
+        DOT_2 or DOT_3 or DOT_5 to "⇄"                             // 可逆反応・両方向矢印 (②⑤ → ②③⑤)
+    )
+
+    // 数学・理科 2マス記号マップ（前置符 ④ + 2マス目: 不等号・図形・論理）
+    val NUMBER_DOT4_MAP: Map<Int, String> = mapOf(
+        DOT_3 or DOT_5 to "<",                                     // 小なり (④ → ③⑤)
+        DOT_2 or DOT_6 to ">",                                     // 大なり (④ → ②⑥)
+        DOT_3 or DOT_5 or DOT_6 to "≦",                            // 小なりイコール (④ → ③⑤⑥)
+        DOT_2 or DOT_5 or DOT_6 to "≧",                            // 大なりイコール (④ → ②⑤⑥)
+        DOT_2 or DOT_4 or DOT_6 to "∠",                            // 角 (④ → ②④⑥)
+        DOT_1 or DOT_5 or DOT_6 to "△",                            // 三角形 (④ → ①⑤⑥)
+        DOT_3 or DOT_4 or DOT_5 or DOT_6 to "⊥",                   // 垂直 (④ → ③④⑤⑥)
+        DOT_1 or DOT_2 or DOT_5 or DOT_6 to "∥",                   // 平行 (④ → ①②⑤⑥)
+        DOT_1 or DOT_4 to "∽",                                     // 相似 (④ → ①④)
+        DOT_1 or DOT_6 to "∴",                                     // ゆえに (④ → ①⑥)
+        DOT_3 or DOT_4 to "∵"                                      // なぜならば (④ → ③④)
+    )
+
+    // 数学・理科 2マス記号マップ（前置符 ⑤⑥ + 2マス目: 単位・割合・通貨）
+    val NUMBER_UNIT_MAP: Map<Int, String> = mapOf(
+        DOT_1 or DOT_2 or DOT_3 or DOT_4 to "%",                   // パーセント (⑤⑥ → ①②③④)
+        DOT_1 or DOT_2 or DOT_3 or DOT_4 or DOT_5 to "‰",          // パーミル (⑤⑥ → ①②③④⑤)
+        DOT_1 or DOT_4 or DOT_5 to "°",                            // 度・角度 (⑤⑥ → ①④⑤)
+        DOT_1 or DOT_4 to "℃",                                     // 摂氏・度C (⑤⑥ → ①④)
+        DOT_3 to "′",                                              // 分・プライム (⑤⑥ → ③)
+        DOT_2 or DOT_3 to "″",                                     // 秒・ダブルプライム (⑤⑥ → ②③)
+        DOT_1 or DOT_4 or DOT_6 to "#",                            // 番号記号 (⑤⑥ → ①④⑥)
+        DOT_1 or DOT_4 or DOT_5 or DOT_6 to "$",                   // ドル (⑤⑥ → ①④⑤⑥)
+        DOT_1 or DOT_2 or DOT_4 or DOT_6 to "¥"                    // 円記号 (⑤⑥ → ①②④⑥)
+    )
+
+    // 数学・理科 2マス記号マップ（前置符 ④⑥ = ギリシャ文字符 + 2マス目）
+    val NUMBER_GREEK_MAP: Map<Int, String> = mapOf(
+        DOT_1 to "α",                                              // アルファ (④⑥ → ①)
+        DOT_1 or DOT_2 to "β",                                     // ベータ (④⑥ → ①②)
+        DOT_1 or DOT_2 or DOT_4 or DOT_5 to "γ",                   // ガンマ (④⑥ → ①②④⑤)
+        DOT_1 or DOT_4 or DOT_5 to "Δ",                            // デルタ (④⑥ → ①④⑤)
+        DOT_1 or DOT_4 or DOT_5 or DOT_6 to "θ",                   // シータ (④⑥ → ①④⑤⑥)
+        DOT_1 or DOT_2 or DOT_3 to "λ",                            // ラムダ (④⑥ → ①②③)
+        DOT_1 or DOT_3 or DOT_4 to "μ",                            // マイクロ・ミュー (④⑥ → ①③④)
+        DOT_1 or DOT_2 or DOT_3 or DOT_4 to "π",                   // パイ (④⑥ → ①②③④)
+        DOT_2 or DOT_3 or DOT_4 to "σ",                            // シグマ (④⑥ → ②③④)
+        DOT_2 or DOT_4 or DOT_5 or DOT_6 to "Ω"                    // オーム・オメガ (④⑥ → ②④⑤⑥)
     )
 
     /**

@@ -170,18 +170,38 @@ class BrailleInputProcessorTest {
     }
 
     @Test
-    fun testJapaneseMoAndParentheses() {
+    fun testJapaneseMoHyphenEqualsAndBrackets() {
         // 「も」: ②③④⑤⑥ (1打目: 2+3, 2打目: 1+2+3)
         processor.processStroke(isHalfSpace = false, keyIndices = setOf(2, 3))
         val mo = processor.processStroke(isHalfSpace = false, keyIndices = setOf(1, 2, 3))
         assertEquals("も", (mo as BrailleInputResult.Character).text)
 
-        // 「（」: ②③⑤⑥ (1打目: 2+3, 2打目: 2+3)
+        // 「－」: ③⑥ (1打目: 3, 2打目: 3)
+        processor.processStroke(isHalfSpace = false, keyIndices = setOf(3))
+        val hyphen = processor.processStroke(isHalfSpace = false, keyIndices = setOf(3))
+        assertEquals("－", (hyphen as BrailleInputResult.Character).text)
+
+        // 「＝」: ②③⑤⑥ (1打目: 2+3, 2打目: 2+3)
         processor.processStroke(isHalfSpace = false, keyIndices = setOf(2, 3))
+        val equals = processor.processStroke(isHalfSpace = false, keyIndices = setOf(2, 3))
+        assertEquals("＝", (equals as BrailleInputResult.Character).text)
+
+        // 「「」: ③⑥⑦ (1打目: 3+ハンスペース, 2打目: 3)
+        processor.processStroke(isHalfSpace = true, keyIndices = setOf(3))
+        val openCorner = processor.processStroke(isHalfSpace = false, keyIndices = setOf(3))
+        assertEquals("「", (openCorner as BrailleInputResult.Character).text)
+
+        // 「」」: ③⑥⑧ (1打目: 3, 2打目: 3+ハンスペース)
+        processor.processStroke(isHalfSpace = false, keyIndices = setOf(3))
+        val closeCorner = processor.processStroke(isHalfSpace = true, keyIndices = setOf(3))
+        assertEquals("」", (closeCorner as BrailleInputResult.Character).text)
+
+        // 「（」: ②③⑤⑥⑦ (1打目: 2+3+ハンスペース, 2打目: 2+3)
+        processor.processStroke(isHalfSpace = true, keyIndices = setOf(2, 3))
         val openParen = processor.processStroke(isHalfSpace = false, keyIndices = setOf(2, 3))
         assertEquals("（", (openParen as BrailleInputResult.Character).text)
 
-        // 「）」: ②③⑤⑥⑧ (1打目: 2+3, 2打目: 2+3+ハンスペース同時押し)
+        // 「）」: ②③⑤⑥⑧ (1打目: 2+3, 2打目: 2+3+ハンスペース)
         processor.processStroke(isHalfSpace = false, keyIndices = setOf(2, 3))
         val closeParen = processor.processStroke(isHalfSpace = true, keyIndices = setOf(2, 3))
         assertEquals("）", (closeParen as BrailleInputResult.Character).text)
@@ -198,51 +218,142 @@ class BrailleInputProcessorTest {
         val colon = processor.processStroke(isHalfSpace = true, keyIndices = setOf(2))
         assertEquals("：", (colon as BrailleInputResult.Character).text)
 
-        // 「【」: ②③⑥⑦ (1打目: 2+3+ハンスペース, 2打目: 3)
+        // 「『」: ②③⑥⑦ (1打目: 2+3+ハンスペース, 2打目: 3)
         processor.processStroke(isHalfSpace = true, keyIndices = setOf(2, 3))
-        val openBlackBracket = processor.processStroke(isHalfSpace = false, keyIndices = setOf(3))
+        val openDoubleCorner = processor.processStroke(isHalfSpace = false, keyIndices = setOf(3))
+        assertEquals("『", (openDoubleCorner as BrailleInputResult.Character).text)
+
+        // 「』」: ②③⑥⑧ (1打目: 2+3, 2打目: 3+ハンスペース)
+        processor.processStroke(isHalfSpace = false, keyIndices = setOf(2, 3))
+        val closeDoubleCorner = processor.processStroke(isHalfSpace = true, keyIndices = setOf(3))
+        assertEquals("』", (closeDoubleCorner as BrailleInputResult.Character).text)
+
+        // 「【」: ③⑤⑥⑦ (1打目: 3+ハンスペース, 2打目: 2+3)
+        processor.processStroke(isHalfSpace = true, keyIndices = setOf(3))
+        val openBlackBracket = processor.processStroke(isHalfSpace = false, keyIndices = setOf(2, 3))
         assertEquals("【", (openBlackBracket as BrailleInputResult.Character).text)
 
-        // 「】」: ②③⑥⑦⑧ (1打目: 2+3+ハンスペース, 2打目: 3+ハンスペース)
-        processor.processStroke(isHalfSpace = true, keyIndices = setOf(2, 3))
-        val closeBlackBracket = processor.processStroke(isHalfSpace = true, keyIndices = setOf(3))
+        // 「】」: ③⑤⑥⑧ (1打目: 3, 2打目: 2+3+ハンスペース)
+        processor.processStroke(isHalfSpace = false, keyIndices = setOf(3))
+        val closeBlackBracket = processor.processStroke(isHalfSpace = true, keyIndices = setOf(2, 3))
         assertEquals("】", (closeBlackBracket as BrailleInputResult.Character).text)
+
+        // 「［」: ②⑥⑦ / 「］」: ②⑥⑧
+        processor.processStroke(isHalfSpace = true, keyIndices = setOf(2))
+        val openSquare = processor.processStroke(isHalfSpace = false, keyIndices = setOf(3))
+        assertEquals("［", (openSquare as BrailleInputResult.Character).text)
+
+        processor.processStroke(isHalfSpace = false, keyIndices = setOf(2))
+        val closeSquare = processor.processStroke(isHalfSpace = true, keyIndices = setOf(3))
+        assertEquals("］", (closeSquare as BrailleInputResult.Character).text)
+    }
+
+    private fun inputCell(p: BrailleInputProcessor, code: Int): BrailleInputResult {
+        val leftKeys = mutableSetOf<Int>()
+        if ((code and BrailleDot.DOT_1) != 0) leftKeys.add(1)
+        if ((code and BrailleDot.DOT_2) != 0) leftKeys.add(2)
+        if ((code and BrailleDot.DOT_3) != 0) leftKeys.add(3)
+        val hasDot7 = (code and BrailleDot.DOT_7) != 0
+
+        val rightKeys = mutableSetOf<Int>()
+        if ((code and BrailleDot.DOT_4) != 0) rightKeys.add(1)
+        if ((code and BrailleDot.DOT_5) != 0) rightKeys.add(2)
+        if ((code and BrailleDot.DOT_6) != 0) rightKeys.add(3)
+        val hasDot8 = (code and BrailleDot.DOT_8) != 0
+
+        val r1 = p.processStroke(isHalfSpace = leftKeys.isEmpty() || hasDot7, keyIndices = leftKeys)
+        assertTrue(r1 is BrailleInputResult.StrokeAdvance)
+        return p.processStroke(isHalfSpace = rightKeys.isEmpty() || hasDot8, keyIndices = rightKeys)
     }
 
     @Test
-    fun testEnglishAndNumberExtendedSymbols() {
-        // 英語モード: '{' (②④⑥⑦) と '}' (①②④⑤⑥⑧) と '|' (④⑤⑥⑧)
+    fun testEnglishJapaneseComputerBrailleSymbols() {
         processor.inputMode = BrailleInputMode.ENGLISH
-        processor.processStroke(isHalfSpace = true, keyIndices = setOf(2))
-        val openBrace = processor.processStroke(isHalfSpace = false, keyIndices = setOf(1, 3))
-        assertEquals("{", (openBrace as BrailleInputResult.Character).text)
 
-        processor.processStroke(isHalfSpace = false, keyIndices = setOf(1, 2))
-        val closeBrace = processor.processStroke(isHalfSpace = true, keyIndices = setOf(1, 2, 3))
-        assertEquals("}", (closeBrace as BrailleInputResult.Character).text)
+        // 1マス記号（情報処理用点字）
+        assertEquals("@", (inputCell(processor, BrailleDot.DOT_2 or BrailleDot.DOT_4 or BrailleDot.DOT_6) as BrailleInputResult.Character).text)
+        assertEquals("#", (inputCell(processor, BrailleDot.DOT_1 or BrailleDot.DOT_4 or BrailleDot.DOT_6) as BrailleInputResult.Character).text)
+        assertEquals("\\", (inputCell(processor, BrailleDot.DOT_1 or BrailleDot.DOT_2 or BrailleDot.DOT_4 or BrailleDot.DOT_6) as BrailleInputResult.Character).text)
+        assertEquals("$", (inputCell(processor, BrailleDot.DOT_1 or BrailleDot.DOT_4 or BrailleDot.DOT_5 or BrailleDot.DOT_6) as BrailleInputResult.Character).text)
+        assertEquals("%", (inputCell(processor, BrailleDot.DOT_1 or BrailleDot.DOT_2 or BrailleDot.DOT_4 or BrailleDot.DOT_5 or BrailleDot.DOT_6) as BrailleInputResult.Character).text)
+        assertEquals("|", (inputCell(processor, BrailleDot.DOT_1 or BrailleDot.DOT_2 or BrailleDot.DOT_5 or BrailleDot.DOT_6) as BrailleInputResult.Character).text)
+        assertEquals("\"", (inputCell(processor, BrailleDot.DOT_2 or BrailleDot.DOT_3 or BrailleDot.DOT_5 or BrailleDot.DOT_6) as BrailleInputResult.Character).text)
+        assertEquals("(", (inputCell(processor, BrailleDot.DOT_2 or BrailleDot.DOT_3 or BrailleDot.DOT_6) as BrailleInputResult.Character).text)
+        assertEquals(")", (inputCell(processor, BrailleDot.DOT_3 or BrailleDot.DOT_5 or BrailleDot.DOT_6) as BrailleInputResult.Character).text)
+        assertEquals("[", (inputCell(processor, BrailleDot.DOT_1 or BrailleDot.DOT_2 or BrailleDot.DOT_3 or BrailleDot.DOT_5 or BrailleDot.DOT_6) as BrailleInputResult.Character).text)
+        assertEquals("]", (inputCell(processor, BrailleDot.DOT_2 or BrailleDot.DOT_3 or BrailleDot.DOT_4 or BrailleDot.DOT_5 or BrailleDot.DOT_6) as BrailleInputResult.Character).text)
+        assertEquals("{", (inputCell(processor, BrailleDot.DOT_1 or BrailleDot.DOT_2 or BrailleDot.DOT_6) as BrailleInputResult.Character).text)
+        assertEquals("}", (inputCell(processor, BrailleDot.DOT_3 or BrailleDot.DOT_4 or BrailleDot.DOT_5) as BrailleInputResult.Character).text)
 
-        processor.processStroke(isHalfSpace = true, keyIndices = emptySet())
-        val pipe = processor.processStroke(isHalfSpace = true, keyIndices = setOf(1, 2, 3))
-        assertEquals("|", (pipe as BrailleInputResult.Character).text)
+        // 2マス記号（前置符 ⑤ + 2マス目: : ? ` _ ~）
+        val dot5Cases = listOf(
+            BrailleDot.DOT_2 to ":",
+            (BrailleDot.DOT_2 or BrailleDot.DOT_3 or BrailleDot.DOT_6) to "?",
+            (BrailleDot.DOT_1 or BrailleDot.DOT_5) to "`",
+            (BrailleDot.DOT_3 or BrailleDot.DOT_6) to "_",
+            (BrailleDot.DOT_1 or BrailleDot.DOT_4) to "~"
+        )
+        for ((secondCell, expected) in dot5Cases) {
+            val p1 = inputCell(processor, BrailleTable.CODE_EN_DOT5_PREFIX)
+            assertTrue(p1 is BrailleInputResult.PrefixSet)
+            assertEquals(BraillePrefixState.ENGLISH_DOT5, (p1 as BrailleInputResult.PrefixSet).prefix)
+            val p2 = inputCell(processor, secondCell)
+            assertEquals(expected, (p2 as BrailleInputResult.Character).text)
+            assertEquals(BraillePrefixState.NONE, processor.currentPrefix)
+        }
 
-        // 数字モード: '+' (③④⑥) と '×' (①⑥⑧) と '÷' (②⑤⑥⑧)
+        // 2マス記号（同一マス2回: = < >）
+        val repeatCases = listOf(
+            Triple(BrailleTable.CODE_EN_EQUALS_PREFIX, BraillePrefixState.ENGLISH_EQUALS, "="),
+            Triple(BrailleTable.CODE_EN_LESS_PREFIX, BraillePrefixState.ENGLISH_LESS, "<"),
+            Triple(BrailleTable.CODE_EN_GREATER_PREFIX, BraillePrefixState.ENGLISH_GREATER, ">")
+        )
+        for ((cell, expectedPrefix, expectedChar) in repeatCases) {
+            val p1 = inputCell(processor, cell)
+            assertTrue(p1 is BrailleInputResult.PrefixSet)
+            assertEquals(expectedPrefix, (p1 as BrailleInputResult.PrefixSet).prefix)
+            val p2 = inputCell(processor, cell)
+            assertEquals(expectedChar, (p2 as BrailleInputResult.Character).text)
+            assertEquals(BraillePrefixState.NONE, processor.currentPrefix)
+        }
+
+        // 数字モード（日本の算数・数学・理科の点字記号）
         processor.inputMode = BrailleInputMode.NUMBER
-        processor.processStroke(isHalfSpace = false, keyIndices = setOf(3))
-        val plus = processor.processStroke(isHalfSpace = false, keyIndices = setOf(1, 3))
-        assertEquals("+", (plus as BrailleInputResult.Character).text)
 
-        processor.processStroke(isHalfSpace = false, keyIndices = setOf(1))
-        val mul = processor.processStroke(isHalfSpace = true, keyIndices = setOf(3))
-        assertEquals("×", (mul as BrailleInputResult.Character).text)
+        // 1マス基本記号: 小数点(②), 位取り点(③), +(②⑥), -(③⑤), /(③④), ^(④⑤), √(③④⑤), ((②③⑥), )(③⑤⑥)
+        assertEquals(".", (inputCell(processor, BrailleDot.DOT_2) as BrailleInputResult.Character).text)
+        assertEquals(",", (inputCell(processor, BrailleDot.DOT_3) as BrailleInputResult.Character).text)
+        assertEquals("+", (inputCell(processor, BrailleDot.DOT_2 or BrailleDot.DOT_6) as BrailleInputResult.Character).text)
+        assertEquals("-", (inputCell(processor, BrailleDot.DOT_3 or BrailleDot.DOT_5) as BrailleInputResult.Character).text)
+        assertEquals("/", (inputCell(processor, BrailleDot.DOT_3 or BrailleDot.DOT_4) as BrailleInputResult.Character).text)
+        assertEquals("^", (inputCell(processor, BrailleDot.DOT_4 or BrailleDot.DOT_5) as BrailleInputResult.Character).text)
+        assertEquals("√", (inputCell(processor, BrailleDot.DOT_3 or BrailleDot.DOT_4 or BrailleDot.DOT_5) as BrailleInputResult.Character).text)
+        assertEquals("(", (inputCell(processor, BrailleDot.DOT_2 or BrailleDot.DOT_3 or BrailleDot.DOT_6) as BrailleInputResult.Character).text)
+        assertEquals(")", (inputCell(processor, BrailleDot.DOT_3 or BrailleDot.DOT_5 or BrailleDot.DOT_6) as BrailleInputResult.Character).text)
 
-        processor.processStroke(isHalfSpace = false, keyIndices = setOf(2))
-        val div = processor.processStroke(isHalfSpace = true, keyIndices = setOf(2, 3))
-        assertEquals("÷", (div as BrailleInputResult.Character).text)
+        // 2マス記号（全5種の前置符テーブルを網羅検証）
+        val numberPrefixTables = listOf(
+            Triple(BrailleTable.CODE_NUM_DOT5_PREFIX, BraillePrefixState.NUMBER_DOT5, BrailleTable.NUMBER_DOT5_MAP),
+            Triple(BrailleTable.CODE_NUM_EQUALS_PREFIX, BraillePrefixState.NUMBER_EQUALS, BrailleTable.NUMBER_EQUALS_MAP),
+            Triple(BrailleTable.CODE_NUM_DOT4_PREFIX, BraillePrefixState.NUMBER_DOT4, BrailleTable.NUMBER_DOT4_MAP),
+            Triple(BrailleTable.CODE_NUM_UNIT_PREFIX, BraillePrefixState.NUMBER_UNIT, BrailleTable.NUMBER_UNIT_MAP),
+            Triple(BrailleTable.CODE_NUM_GREEK_PREFIX, BraillePrefixState.NUMBER_GREEK, BrailleTable.NUMBER_GREEK_MAP)
+        )
+        for ((prefixCode, expectedPrefix, secondMap) in numberPrefixTables) {
+            for ((secondCode, expectedChar) in secondMap) {
+                val p1 = inputCell(processor, prefixCode)
+                assertTrue(p1 is BrailleInputResult.PrefixSet)
+                assertEquals(expectedPrefix, (p1 as BrailleInputResult.PrefixSet).prefix)
+                val p2 = inputCell(processor, secondCode)
+                assertEquals(expectedChar, (p2 as BrailleInputResult.Character).text)
+                assertEquals(BraillePrefixState.NONE, processor.currentPrefix)
+            }
+        }
     }
 
     @Test
     fun testAllTableEntriesAreInputtableAndConflictFree() {
-        val prefixes = setOf(
+        val jpPrefixes = setOf(
             BrailleTable.CODE_DAKUTEN,
             BrailleTable.CODE_HANDAKUTEN,
             BrailleTable.CODE_YOUON,
@@ -252,9 +363,43 @@ class BrailleInputProcessorTest {
             BrailleTable.CODE_FOREIGN_PREFIX
         )
 
+        val enPrefixes = setOf(
+            BrailleTable.CODE_EN_DOT5_PREFIX,
+            BrailleTable.CODE_EN_EQUALS_PREFIX,
+            BrailleTable.CODE_EN_LESS_PREFIX,
+            BrailleTable.CODE_EN_GREATER_PREFIX
+        )
+
+        val numPrefixes = setOf(
+            BrailleTable.CODE_NUM_DOT5_PREFIX,
+            BrailleTable.CODE_NUM_EQUALS_PREFIX,
+            BrailleTable.CODE_NUM_DOT4_PREFIX,
+            BrailleTable.CODE_NUM_UNIT_PREFIX,
+            BrailleTable.CODE_NUM_GREEK_PREFIX
+        )
+
         // 日本語テーブルの各コードが前置符と競合しないこと
         for ((code, ch) in BrailleTable.JAPANESE_KANA_MAP) {
-            assertTrue("Japanese char '$ch' collides with prefix ($code)", code !in prefixes)
+            assertTrue("Japanese char '$ch' collides with prefix ($code)", code !in jpPrefixes)
+        }
+
+        // 英語テーブルの各コードが2マス記号前置符と競合しないこと
+        for ((code, ch) in BrailleTable.ENGLISH_MAP) {
+            assertTrue("English char '$ch' collides with 2-cell prefix ($code)", code !in enPrefixes)
+        }
+
+        // 数字テーブルの各コードが2マス記号前置符と競合しないこと
+        for ((code, ch) in BrailleTable.NUMBER_MAP) {
+            assertTrue("Number char '$ch' collides with 2-cell prefix ($code)", code !in numPrefixes)
+        }
+
+        // 英語モードで全ASCII記号32種が網羅されていること
+        val allAsciiSymbols = "!\"#\$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
+        val coveredEnglishSymbols = BrailleTable.ENGLISH_MAP.values.toSet() +
+            BrailleTable.ENGLISH_DOT5_MAP.values.toSet() +
+            setOf("=", "<", ">")
+        for (sym in allAsciiSymbols) {
+            assertTrue("Missing ASCII symbol '$sym' in English mode", sym.toString() in coveredEnglishSymbols)
         }
 
         // 全モードの全エントリが processStroke で実際に入力でき、期待文字と一致すること
@@ -287,16 +432,7 @@ class BrailleInputProcessorTest {
                 )
 
                 val p = BrailleInputProcessor(mode)
-                val r1 = p.processStroke(
-                    isHalfSpace = leftKeys.isEmpty() || hasDot7,
-                    keyIndices = leftKeys
-                )
-                assertTrue(r1 is BrailleInputResult.StrokeAdvance)
-
-                val r2 = p.processStroke(
-                    isHalfSpace = rightKeys.isEmpty() || hasDot8,
-                    keyIndices = rightKeys
-                )
+                val r2 = inputCell(p, code)
                 assertTrue("Expected Character for '$expected' ($code) in $mode, got $r2", r2 is BrailleInputResult.Character)
                 assertEquals(expected, (r2 as BrailleInputResult.Character).text)
             }

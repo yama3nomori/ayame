@@ -148,20 +148,175 @@ class BrailleInputProcessor(
             }
 
             BrailleInputMode.ENGLISH -> {
-                val char = BrailleTable.ENGLISH_MAP[fullCode]
-                if (char != null) {
-                    BrailleInputResult.Character(char)
-                } else {
-                    BrailleInputResult.None
+                when (currentPrefix) {
+                    BraillePrefixState.NONE -> {
+                        when (fullCode) {
+                            BrailleTable.CODE_EN_DOT5_PREFIX -> {
+                                currentPrefix = BraillePrefixState.ENGLISH_DOT5
+                                return BrailleInputResult.PrefixSet(currentPrefix)
+                            }
+                            BrailleTable.CODE_EN_EQUALS_PREFIX -> {
+                                currentPrefix = BraillePrefixState.ENGLISH_EQUALS
+                                return BrailleInputResult.PrefixSet(currentPrefix)
+                            }
+                            BrailleTable.CODE_EN_LESS_PREFIX -> {
+                                currentPrefix = BraillePrefixState.ENGLISH_LESS
+                                return BrailleInputResult.PrefixSet(currentPrefix)
+                            }
+                            BrailleTable.CODE_EN_GREATER_PREFIX -> {
+                                currentPrefix = BraillePrefixState.ENGLISH_GREATER
+                                return BrailleInputResult.PrefixSet(currentPrefix)
+                            }
+                        }
+                        val char = BrailleTable.ENGLISH_MAP[fullCode]
+                        if (char != null) {
+                            BrailleInputResult.Character(char)
+                        } else {
+                            BrailleInputResult.None
+                        }
+                    }
+
+                    BraillePrefixState.ENGLISH_DOT5 -> {
+                        currentPrefix = BraillePrefixState.NONE
+                        val char = BrailleTable.ENGLISH_DOT5_MAP[fullCode]
+                        if (char != null) {
+                            BrailleInputResult.Character(char)
+                        } else {
+                            BrailleInputResult.None
+                        }
+                    }
+
+                    BraillePrefixState.ENGLISH_EQUALS -> {
+                        currentPrefix = BraillePrefixState.NONE
+                        if (fullCode == BrailleTable.CODE_EN_EQUALS_PREFIX) {
+                            BrailleInputResult.Character("=")
+                        } else {
+                            BrailleInputResult.None
+                        }
+                    }
+
+                    BraillePrefixState.ENGLISH_LESS -> {
+                        currentPrefix = BraillePrefixState.NONE
+                        if (fullCode == BrailleTable.CODE_EN_LESS_PREFIX) {
+                            BrailleInputResult.Character("<")
+                        } else {
+                            BrailleInputResult.None
+                        }
+                    }
+
+                    BraillePrefixState.ENGLISH_GREATER -> {
+                        currentPrefix = BraillePrefixState.NONE
+                        if (fullCode == BrailleTable.CODE_EN_GREATER_PREFIX) {
+                            BrailleInputResult.Character(">")
+                        } else {
+                            BrailleInputResult.None
+                        }
+                    }
+
+                    else -> {
+                        currentPrefix = BraillePrefixState.NONE
+                        val char = BrailleTable.ENGLISH_MAP[fullCode]
+                        if (char != null) {
+                            BrailleInputResult.Character(char)
+                        } else {
+                            BrailleInputResult.None
+                        }
+                    }
                 }
             }
 
             BrailleInputMode.NUMBER -> {
-                val char = BrailleTable.NUMBER_MAP[fullCode]
-                if (char != null) {
-                    BrailleInputResult.Character(char)
-                } else {
-                    BrailleInputResult.None
+                when (currentPrefix) {
+                    BraillePrefixState.NONE -> {
+                        when (fullCode) {
+                            BrailleTable.CODE_NUM_DOT5_PREFIX -> {
+                                currentPrefix = BraillePrefixState.NUMBER_DOT5
+                                return BrailleInputResult.PrefixSet(currentPrefix)
+                            }
+                            BrailleTable.CODE_NUM_EQUALS_PREFIX -> {
+                                currentPrefix = BraillePrefixState.NUMBER_EQUALS
+                                return BrailleInputResult.PrefixSet(currentPrefix)
+                            }
+                            BrailleTable.CODE_NUM_DOT4_PREFIX -> {
+                                currentPrefix = BraillePrefixState.NUMBER_DOT4
+                                return BrailleInputResult.PrefixSet(currentPrefix)
+                            }
+                            BrailleTable.CODE_NUM_UNIT_PREFIX -> {
+                                currentPrefix = BraillePrefixState.NUMBER_UNIT
+                                return BrailleInputResult.PrefixSet(currentPrefix)
+                            }
+                            BrailleTable.CODE_NUM_GREEK_PREFIX -> {
+                                currentPrefix = BraillePrefixState.NUMBER_GREEK
+                                return BrailleInputResult.PrefixSet(currentPrefix)
+                            }
+                        }
+                        val char = BrailleTable.NUMBER_MAP[fullCode]
+                        if (char != null) {
+                            BrailleInputResult.Character(char)
+                        } else {
+                            BrailleInputResult.None
+                        }
+                    }
+
+                    BraillePrefixState.NUMBER_DOT5 -> {
+                        currentPrefix = BraillePrefixState.NONE
+                        val char = BrailleTable.NUMBER_DOT5_MAP[fullCode]
+                        if (char != null) {
+                            BrailleInputResult.Character(char)
+                        } else {
+                            BrailleInputResult.None
+                        }
+                    }
+
+                    BraillePrefixState.NUMBER_EQUALS -> {
+                        currentPrefix = BraillePrefixState.NONE
+                        val char = BrailleTable.NUMBER_EQUALS_MAP[fullCode]
+                        if (char != null) {
+                            BrailleInputResult.Character(char)
+                        } else {
+                            BrailleInputResult.None
+                        }
+                    }
+
+                    BraillePrefixState.NUMBER_DOT4 -> {
+                        currentPrefix = BraillePrefixState.NONE
+                        val char = BrailleTable.NUMBER_DOT4_MAP[fullCode]
+                        if (char != null) {
+                            BrailleInputResult.Character(char)
+                        } else {
+                            BrailleInputResult.None
+                        }
+                    }
+
+                    BraillePrefixState.NUMBER_UNIT -> {
+                        currentPrefix = BraillePrefixState.NONE
+                        val char = BrailleTable.NUMBER_UNIT_MAP[fullCode]
+                        if (char != null) {
+                            BrailleInputResult.Character(char)
+                        } else {
+                            BrailleInputResult.None
+                        }
+                    }
+
+                    BraillePrefixState.NUMBER_GREEK -> {
+                        currentPrefix = BraillePrefixState.NONE
+                        val char = BrailleTable.NUMBER_GREEK_MAP[fullCode]
+                        if (char != null) {
+                            BrailleInputResult.Character(char)
+                        } else {
+                            BrailleInputResult.None
+                        }
+                    }
+
+                    else -> {
+                        currentPrefix = BraillePrefixState.NONE
+                        val char = BrailleTable.NUMBER_MAP[fullCode]
+                        if (char != null) {
+                            BrailleInputResult.Character(char)
+                        } else {
+                            BrailleInputResult.None
+                        }
+                    }
                 }
             }
         }

@@ -1877,6 +1877,15 @@ class BrailleKeyboardView @JvmOverloads constructor(
                         val capsState = if (englishCapsState == 2) " キャプスロック" else ""
                         "外国語モード $widthState$capsState"
                     }
+                    BraillePrefixState.ENGLISH_DOT5 -> "記号前置"
+                    BraillePrefixState.ENGLISH_EQUALS -> "イコール前半"
+                    BraillePrefixState.ENGLISH_LESS -> "小なり前半"
+                    BraillePrefixState.ENGLISH_GREATER -> "大なり前半"
+                    BraillePrefixState.NUMBER_DOT5 -> "数学記号前置"
+                    BraillePrefixState.NUMBER_EQUALS -> "等号・矢印前置"
+                    BraillePrefixState.NUMBER_DOT4 -> "不等号・図形前置"
+                    BraillePrefixState.NUMBER_UNIT -> "単位・記号前置"
+                    BraillePrefixState.NUMBER_GREEK -> "ギリシャ文字"
                     else -> ""
                 }
                 if (prefixName.isNotEmpty()) {
@@ -1926,6 +1935,15 @@ class BrailleKeyboardView @JvmOverloads constructor(
                     BraillePrefixState.YOU_HANDAKUTEN -> "拗半濁音"
                     BraillePrefixState.NUMBER_MODE -> "数符"
                     BraillePrefixState.FOREIGN_MODE -> "外字符"
+                    BraillePrefixState.ENGLISH_DOT5 -> "記号(⑤)"
+                    BraillePrefixState.ENGLISH_EQUALS -> "=(前半)"
+                    BraillePrefixState.ENGLISH_LESS -> "<(前半)"
+                    BraillePrefixState.ENGLISH_GREATER -> ">(前半)"
+                    BraillePrefixState.NUMBER_DOT5 -> "数学(⑤)"
+                    BraillePrefixState.NUMBER_EQUALS -> "等号(②⑤)"
+                    BraillePrefixState.NUMBER_DOT4 -> "図形(④)"
+                    BraillePrefixState.NUMBER_UNIT -> "単位(⑤⑥)"
+                    BraillePrefixState.NUMBER_GREEK -> "ギリシャ(④⑥)"
                     else -> ""
                 }
             }

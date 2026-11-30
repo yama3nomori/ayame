@@ -65,7 +65,16 @@ enum class BraillePrefixState {
     YOU_HANDAKUTEN,     // 拗半濁音符 (点4, 6)
     SPECIAL_YOUON,      // 特殊拗音符 (点3, 4)
     NUMBER_MODE,        // 数符 (点3, 4, 5, 6)
-    FOREIGN_MODE        // 外字符 (点5, 6)
+    FOREIGN_MODE,       // 外字符 (点5, 6)
+    ENGLISH_DOT5,       // 情報処理用点字 2マス記号前置符 (点5: : ? ` _ ~)
+    ENGLISH_EQUALS,     // 情報処理用点字 2マス記号前置符 (点2, 5: =)
+    ENGLISH_LESS,       // 情報処理用点字 2マス記号前置符 (点3, 5: <)
+    ENGLISH_GREATER,    // 情報処理用点字 2マス記号前置符 (点2, 6: >)
+    NUMBER_DOT5,        // 数学・理科点字 前置符 (点5: × ÷ : ± ∓ ・ { } ~ ∞)
+    NUMBER_EQUALS,      // 数学・理科点字 等号・矢印前置符 (点2, 5: = ≠ ≒ ≡ → ← ⇄)
+    NUMBER_DOT4,        // 数学・理科点字 不等号・図形前置符 (点4: < > ≦ ≧ ∠ △ ⊥ ∥ ∽ ∴ ∵)
+    NUMBER_UNIT,        // 数学・理科点字 単位・記号前置符 (点5, 6: % ‰ ° ℃ ′ ″ # $ ¥)
+    NUMBER_GREEK        // 数学・理科点字 ギリシャ文字符 (点4, 6: α β γ Δ θ λ μ π σ Ω)
 }
 
 /**
