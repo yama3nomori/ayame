@@ -126,6 +126,14 @@ class BrailleInputProcessor(
                             currentPrefix = BraillePrefixState.YOU_HANDAKUTEN
                             return BrailleInputResult.PrefixSet(currentPrefix)
                         }
+                        BrailleTable.CODE_SPECIAL_YOUON -> {
+                            currentPrefix = BraillePrefixState.SPECIAL_YOUON
+                            return BrailleInputResult.PrefixSet(currentPrefix)
+                        }
+                        BrailleTable.CODE_SPECIAL_YOU_DAKUTEN -> {
+                            currentPrefix = BraillePrefixState.SPECIAL_YOU_DAKUTEN
+                            return BrailleInputResult.PrefixSet(currentPrefix)
+                        }
                         BrailleTable.CODE_NUMBER_PREFIX -> {
                             inputMode = BrailleInputMode.NUMBER
                             return BrailleInputResult.PrefixSet(BraillePrefixState.NUMBER_MODE)

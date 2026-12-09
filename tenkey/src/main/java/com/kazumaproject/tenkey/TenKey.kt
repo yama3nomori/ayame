@@ -760,12 +760,6 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
         fun onCut()
         fun onCopy()
         fun onPaste()
-        fun onTwoFingerDelete()
-        fun onTwoFingerDeleteLeftGesture()
-        fun onTwoFingerSpace()
-        fun onTwoFingerDeleteRightGesture()
-        fun onTwoFingerNextCandidate()
-        fun onTwoFingerPrevCandidate()
     }
 
     private data class PassthroughSecondaryPointer(
@@ -785,59 +779,22 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
     private var passthroughActivePointerId: Int = MotionEvent.INVALID_POINTER_ID
     private val passthroughSecondaryPointers = mutableMapOf<Int, PassthroughSecondaryPointer>()
     private var maxSecondaryCountInBatch: Int = 0
-    private var primaryDownX: Float = 0f
-    private var primaryDownY: Float = 0f
-    private var primaryDownTime: Long = 0L
     private var anchorRefX: Float = 0f
     private var anchorRefY: Float = 0f
-    private var anchorLastX: Float = 0f
-    private var anchorLastY: Float = 0f
     private var hadAnchorBeforeSecondaryUp: Boolean = false
-    private var primaryLiftedWithSwipe: Boolean = false
-    private var primaryLiftedSwipeDx: Float = 0f
-    private var primaryLiftedSwipeDy: Float = 0f
     private var savedAnchorKeyForSecondary: Key = Key.NotSelected
     private var pendingHoldSwipeHoldDir: Int = 0 // 0=なし, 1=左(行頭), 2=右(行末), 3=上(文頭), 4=下(文末)
     private var holdSwipeHoldAnchorX: Float = 0f
     private var holdSwipeHoldAnchorY: Float = 0f
-    private var pendingTwoFingerSwipeHoldDir: Int = 0 // 0=なし, 1=左削除, 2=右削除
-    private var twoFingerSwipeHoldAnchor0X: Float = 0f
-    private var twoFingerSwipeHoldAnchor0Y: Float = 0f
-    private var twoFingerSwipeHoldAnchor1X: Float = 0f
-    private var twoFingerSwipeHoldAnchor1Y: Float = 0f
     private var isCurrentHoldSwipeHoldExecuted: Boolean = false
     private var isHoldThenHoldExecuted: Boolean = false
     private var isHoldTwoFingerSwipeExecuted: Boolean = false
-    private var isTwoFingerSwipeHoldExecuted: Boolean = false
-    private var isTwoFingerSwipeExecuted: Boolean = false
-    private var isTwoFingerSimultaneousSwipeActive: Boolean = false
-    private var lastTwoFingerSwipeDx: Float = 0f
-    private var lastTwoFingerSwipeDy: Float = 0f
     private var isExploringUpperArea: Boolean = false
     private var hasSplitTapInputOccurred: Boolean = false
 
     private val holdSwipeThresholdPx: Float = 40f * context.resources.displayMetrics.density
-    private val twoFingerCoMoveThresholdPx: Float = 28f * context.resources.displayMetrics.density
     private val holdSwipeHoldMoveSlopPx: Float = 12f * context.resources.displayMetrics.density
     private val holdSwipeHoldTimeoutMs: Long = 400L
-
-    private fun getSwipeDir(dx: Float, dy: Float, threshold: Float): Int {
-        return if (abs(dx) > abs(dy)) {
-            if (dx < -threshold) 1 else if (dx > threshold) 2 else 0
-        } else {
-            if (dy < -threshold) 3 else if (dy > threshold) 4 else 0
-        }
-    }
-
-    private fun getSimultaneousTwoFingerSwipeDir(aDx: Float, aDy: Float, sDx: Float, sDy: Float): Int {
-        val dirAMain = getSwipeDir(aDx, aDy, holdSwipeThresholdPx)
-        val dirSCo = getSwipeDir(sDx, sDy, twoFingerCoMoveThresholdPx)
-        if (dirAMain != 0 && dirAMain == dirSCo) return dirAMain
-        val dirSMain = getSwipeDir(sDx, sDy, holdSwipeThresholdPx)
-        val dirACo = getSwipeDir(aDx, aDy, twoFingerCoMoveThresholdPx)
-        if (dirSMain != 0 && dirSMain == dirACo) return dirSMain
-        return 0
-    }
 
     private val holdThenHoldRunnable = Runnable {
         if (passthroughActivePointerId != MotionEvent.INVALID_POINTER_ID &&
@@ -846,18 +803,12 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
             !isExploringUpperArea &&
             !isCurrentHoldSwipeHoldExecuted &&
             !isHoldThenHoldExecuted &&
-            !isHoldTwoFingerSwipeExecuted &&
-            !isTwoFingerSwipeExecuted &&
-            !isTwoFingerSwipeHoldExecuted
+            !isHoldTwoFingerSwipeExecuted
         ) {
             val sec = passthroughSecondaryPointers.values.first()
             val dx = sec.lastX - sec.startX
             val dy = sec.lastY - sec.startY
-            val aDx = anchorLastX - anchorRefX
-            val aDy = anchorLastY - anchorRefY
-            if (abs(dx) <= holdSwipeThresholdPx && abs(dy) <= holdSwipeThresholdPx &&
-                abs(aDx) <= holdSwipeThresholdPx && abs(aDy) <= holdSwipeThresholdPx
-            ) {
+            if (abs(dx) <= holdSwipeThresholdPx && abs(dy) <= holdSwipeThresholdPx) {
                 isHoldThenHoldExecuted = true
                 hasSplitTapInputOccurred = true
                 wasFlickingGesture = false
@@ -876,9 +827,7 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
             !isExploringUpperArea &&
             !isCurrentHoldSwipeHoldExecuted &&
             !isHoldThenHoldExecuted &&
-            !isHoldTwoFingerSwipeExecuted &&
-            !isTwoFingerSwipeExecuted &&
-            !isTwoFingerSwipeHoldExecuted
+            !isHoldTwoFingerSwipeExecuted
         ) {
             val sec = passthroughSecondaryPointers.values.first()
             val dx = sec.lastX - sec.startX
@@ -908,43 +857,6 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
         }
     }
 
-    private val twoFingerSwipeHoldRunnable = Runnable {
-        if (passthroughActivePointerId != MotionEvent.INVALID_POINTER_ID &&
-            passthroughSecondaryPointers.size == 1 &&
-            maxSecondaryCountInBatch == 1 &&
-            !hadAnchorBeforeSecondaryUp &&
-            !isExploringUpperArea &&
-            !isCurrentHoldSwipeHoldExecuted &&
-            !isHoldThenHoldExecuted &&
-            !isHoldTwoFingerSwipeExecuted &&
-            !isTwoFingerSwipeExecuted &&
-            !isTwoFingerSwipeHoldExecuted
-        ) {
-            val sec = passthroughSecondaryPointers.values.first()
-            val aDx = anchorLastX - anchorRefX
-            val aDy = anchorLastY - anchorRefY
-            val sDx = sec.lastX - sec.startX
-            val sDy = sec.lastY - sec.startY
-            val dir = getSimultaneousTwoFingerSwipeDir(aDx, aDy, sDx, sDy)
-            if (dir == 1 || dir == 2) {
-                isTwoFingerSwipeHoldExecuted = true
-                isTwoFingerSwipeExecuted = true
-                hasSplitTapInputOccurred = true
-                pendingTwoFingerSwipeHoldDir = 0
-                wasFlickingGesture = false
-                isHoverDragActive = false
-                resetHoverDragStates()
-                announceTextRunnable?.let { removeCallbacks(it) }
-                resetAllKeys()
-                passthroughActivePointerId = MotionEvent.INVALID_POINTER_ID
-                when (dir) {
-                    1 -> onPassthroughHoldSwipeListener?.onTwoFingerDeleteLeftGesture()
-                    2 -> onPassthroughHoldSwipeListener?.onTwoFingerDeleteRightGesture()
-                }
-            }
-        }
-    }
-
     private fun cancelHoldThenHold() {
         removeCallbacks(holdThenHoldRunnable)
     }
@@ -952,11 +864,6 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
     private fun cancelHoldAndSwipeHold() {
         pendingHoldSwipeHoldDir = 0
         removeCallbacks(holdAndSwipeHoldRunnable)
-    }
-
-    private fun cancelTwoFingerSwipeHold() {
-        pendingTwoFingerSwipeHoldDir = 0
-        removeCallbacks(twoFingerSwipeHoldRunnable)
     }
 
     private fun performHoldSwipeCursor(dx: Float, dy: Float) {
@@ -998,23 +905,6 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
             } else if (dy > holdSwipeThresholdPx) {
                 onPassthroughHoldSwipeListener?.onCopy()
             }
-        }
-    }
-
-    private fun performTwoFingerSwipe(dir: Int) {
-        isTwoFingerSwipeExecuted = true
-        hasSplitTapInputOccurred = true
-        wasFlickingGesture = false
-        isHoverDragActive = false
-        resetHoverDragStates()
-        announceTextRunnable?.let { removeCallbacks(it) }
-        resetAllKeys()
-        passthroughActivePointerId = MotionEvent.INVALID_POINTER_ID
-        when (dir) {
-            1 -> onPassthroughHoldSwipeListener?.onTwoFingerDelete()
-            2 -> onPassthroughHoldSwipeListener?.onTwoFingerSpace()
-            3 -> onPassthroughHoldSwipeListener?.onTwoFingerPrevCandidate()
-            4 -> onPassthroughHoldSwipeListener?.onTwoFingerNextCandidate()
         }
     }
 
@@ -1074,7 +964,6 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
     private fun resetPassthroughExploreState() {
         cancelHoldAndSwipeHold()
         cancelHoldThenHold()
-        cancelTwoFingerSwipeHold()
         if (isExploringUpperArea) {
             onUpperAreaExploreFinish?.invoke()
             isExploringUpperArea = false
@@ -1083,18 +972,10 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
         passthroughSecondaryPointers.clear()
         maxSecondaryCountInBatch = 0
         hadAnchorBeforeSecondaryUp = false
-        primaryLiftedWithSwipe = false
-        primaryLiftedSwipeDx = 0f
-        primaryLiftedSwipeDy = 0f
         savedAnchorKeyForSecondary = Key.NotSelected
         isCurrentHoldSwipeHoldExecuted = false
         isHoldThenHoldExecuted = false
         isHoldTwoFingerSwipeExecuted = false
-        isTwoFingerSwipeHoldExecuted = false
-        isTwoFingerSwipeExecuted = false
-        isTwoFingerSimultaneousSwipeActive = false
-        lastTwoFingerSwipeDx = 0f
-        lastTwoFingerSwipeDy = 0f
         hasSplitTapInputOccurred = false
         hoverVelocityTracker?.recycle()
         hoverVelocityTracker = null
@@ -1716,7 +1597,6 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
         announceTextRunnable?.let { removeCallbacks(it) }
         cancelHoldAndSwipeHold()
         cancelHoldThenHold()
-        cancelTwoFingerSwipeHold()
         // ← CANCEL the observing coroutine when the view is detached
         //scope.coroutineContext.cancelChildren()
     }
@@ -1830,30 +1710,14 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
                 MotionEvent.ACTION_DOWN -> {
                     cancelHoldAndSwipeHold()
                     cancelHoldThenHold()
-                    cancelTwoFingerSwipeHold()
                     passthroughActivePointerId = event.getPointerId(0)
-                    primaryDownX = event.getX(0)
-                    primaryDownY = event.getY(0)
-                    primaryDownTime = System.currentTimeMillis()
-                    anchorRefX = primaryDownX
-                    anchorRefY = primaryDownY
-                    anchorLastX = primaryDownX
-                    anchorLastY = primaryDownY
                     passthroughSecondaryPointers.clear()
                     maxSecondaryCountInBatch = 0
                     hadAnchorBeforeSecondaryUp = false
-                    primaryLiftedWithSwipe = false
-                    primaryLiftedSwipeDx = 0f
-                    primaryLiftedSwipeDy = 0f
                     savedAnchorKeyForSecondary = Key.NotSelected
                     isCurrentHoldSwipeHoldExecuted = false
                     isHoldThenHoldExecuted = false
                     isHoldTwoFingerSwipeExecuted = false
-                    isTwoFingerSwipeHoldExecuted = false
-                    isTwoFingerSwipeExecuted = false
-                    isTwoFingerSimultaneousSwipeActive = false
-                    lastTwoFingerSwipeDx = 0f
-                    lastTwoFingerSwipeDy = 0f
                     hasSplitTapInputOccurred = false
                     pointerIndex = 0
                     normalizedAction = MotionEvent.ACTION_HOVER_ENTER
@@ -1861,12 +1725,7 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
                 MotionEvent.ACTION_POINTER_DOWN -> {
                     cancelHoldAndSwipeHold()
                     cancelHoldThenHold()
-                    cancelTwoFingerSwipeHold()
-                    if (passthroughActivePointerId != MotionEvent.INVALID_POINTER_ID &&
-                        !isExploringUpperArea &&
-                        !isTwoFingerSwipeExecuted &&
-                        !isTwoFingerSwipeHoldExecuted
-                    ) {
+                    if (passthroughActivePointerId != MotionEvent.INVALID_POINTER_ID && !isExploringUpperArea) {
                         val secIdx = event.actionIndex
                         val secId = event.getPointerId(secIdx)
                         val sx = event.getX(secIdx)
@@ -1876,23 +1735,11 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
                             isCurrentHoldSwipeHoldExecuted = false
                             isHoldThenHoldExecuted = false
                             isHoldTwoFingerSwipeExecuted = false
-                            isTwoFingerSimultaneousSwipeActive = false
-                            lastTwoFingerSwipeDx = 0f
-                            lastTwoFingerSwipeDy = 0f
                             maxSecondaryCountInBatch = 0
                             val activeIdx = event.findPointerIndex(passthroughActivePointerId)
                             if (activeIdx >= 0) {
-                                val curX = event.getX(activeIdx)
-                                val curY = event.getY(activeIdx)
-                                anchorLastX = curX
-                                anchorLastY = curY
-                                if ((System.currentTimeMillis() - primaryDownTime) < 150L && !hasSplitTapInputOccurred) {
-                                    anchorRefX = primaryDownX
-                                    anchorRefY = primaryDownY
-                                } else {
-                                    anchorRefX = curX
-                                    anchorRefY = curY
-                                }
+                                anchorRefX = event.getX(activeIdx)
+                                anchorRefY = event.getY(activeIdx)
                             }
                         }
                         passthroughSecondaryPointers[secId] = PassthroughSecondaryPointer(
@@ -1916,104 +1763,57 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
                     return true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    if (isTwoFingerSwipeExecuted || isTwoFingerSwipeHoldExecuted) {
-                        return true
-                    }
                     if (passthroughSecondaryPointers.isNotEmpty()) {
                         for (i in 0 until event.pointerCount) {
                             val pid = event.getPointerId(i)
-                            if (pid == passthroughActivePointerId) {
-                                anchorLastX = event.getX(i)
-                                anchorLastY = event.getY(i)
-                            } else {
-                                val sec = passthroughSecondaryPointers[pid]
-                                if (sec != null) {
-                                    sec.lastX = event.getX(i)
-                                    sec.lastY = event.getY(i)
-                                }
+                            val sec = passthroughSecondaryPointers[pid]
+                            if (sec != null) {
+                                sec.lastX = event.getX(i)
+                                sec.lastY = event.getY(i)
                             }
                         }
-                        if (passthroughSecondaryPointers.size == 1 &&
-                            maxSecondaryCountInBatch == 1 &&
-                            !hadAnchorBeforeSecondaryUp &&
-                            !primaryLiftedWithSwipe &&
-                            !isExploringUpperArea &&
-                            passthroughActivePointerId != MotionEvent.INVALID_POINTER_ID
-                        ) {
+                        if (passthroughSecondaryPointers.size == 1 && !hadAnchorBeforeSecondaryUp && !isExploringUpperArea) {
                             val sec = passthroughSecondaryPointers.values.first()
-                            val aDx = anchorLastX - anchorRefX
-                            val aDy = anchorLastY - anchorRefY
                             val sDx = sec.lastX - sec.startX
                             val sDy = sec.lastY - sec.startY
-                            val anchorMoved = abs(aDx) > holdSwipeThresholdPx || abs(aDy) > holdSwipeThresholdPx
-                            val secMoved = abs(sDx) > holdSwipeThresholdPx || abs(sDy) > holdSwipeThresholdPx
-
-                            if (anchorMoved || secMoved) {
+                            val activeIdx = event.findPointerIndex(passthroughActivePointerId)
+                            val anchorMoved = if (activeIdx >= 0) {
+                                abs(event.getX(activeIdx) - anchorRefX) > holdSwipeThresholdPx ||
+                                    abs(event.getY(activeIdx) - anchorRefY) > holdSwipeThresholdPx
+                            } else {
+                                false
+                            }
+                            if (abs(sDx) > holdSwipeThresholdPx || abs(sDy) > holdSwipeThresholdPx || anchorMoved) {
                                 cancelHoldThenHold()
                             }
-
-                            val twoFingerDir = getSimultaneousTwoFingerSwipeDir(aDx, aDy, sDx, sDy)
-                            if (twoFingerDir != 0) {
-                                cancelHoldAndSwipeHold()
-                                isTwoFingerSimultaneousSwipeActive = true
-                                lastTwoFingerSwipeDx = (aDx + sDx) / 2f
-                                lastTwoFingerSwipeDy = (aDy + sDy) / 2f
-                                if (twoFingerDir == 1 || twoFingerDir == 2) {
-                                    if (!isTwoFingerSwipeHoldExecuted && !isTwoFingerSwipeExecuted &&
-                                        !isCurrentHoldSwipeHoldExecuted && !isHoldThenHoldExecuted && !isHoldTwoFingerSwipeExecuted
+                            val dir = if (abs(sDx) > abs(sDy)) {
+                                if (sDx < -holdSwipeThresholdPx) 1 else if (sDx > holdSwipeThresholdPx) 2 else 0
+                            } else {
+                                if (sDy < -holdSwipeThresholdPx) 3 else if (sDy > holdSwipeThresholdPx) 4 else 0
+                            }
+                            if (dir != 0 && !anchorMoved) {
+                                if (!isCurrentHoldSwipeHoldExecuted && !isHoldThenHoldExecuted && !isHoldTwoFingerSwipeExecuted) {
+                                    if (pendingHoldSwipeHoldDir != dir) {
+                                        pendingHoldSwipeHoldDir = dir
+                                        holdSwipeHoldAnchorX = sec.lastX
+                                        holdSwipeHoldAnchorY = sec.lastY
+                                        removeCallbacks(holdAndSwipeHoldRunnable)
+                                        postDelayed(holdAndSwipeHoldRunnable, holdSwipeHoldTimeoutMs)
+                                    } else if (abs(sec.lastX - holdSwipeHoldAnchorX) > holdSwipeHoldMoveSlopPx ||
+                                        abs(sec.lastY - holdSwipeHoldAnchorY) > holdSwipeHoldMoveSlopPx
                                     ) {
-                                        if (pendingTwoFingerSwipeHoldDir != twoFingerDir) {
-                                            pendingTwoFingerSwipeHoldDir = twoFingerDir
-                                            twoFingerSwipeHoldAnchor0X = anchorLastX
-                                            twoFingerSwipeHoldAnchor0Y = anchorLastY
-                                            twoFingerSwipeHoldAnchor1X = sec.lastX
-                                            twoFingerSwipeHoldAnchor1Y = sec.lastY
-                                            removeCallbacks(twoFingerSwipeHoldRunnable)
-                                            postDelayed(twoFingerSwipeHoldRunnable, holdSwipeHoldTimeoutMs)
-                                        } else if (abs(anchorLastX - twoFingerSwipeHoldAnchor0X) > holdSwipeHoldMoveSlopPx ||
-                                            abs(anchorLastY - twoFingerSwipeHoldAnchor0Y) > holdSwipeHoldMoveSlopPx ||
-                                            abs(sec.lastX - twoFingerSwipeHoldAnchor1X) > holdSwipeHoldMoveSlopPx ||
-                                            abs(sec.lastY - twoFingerSwipeHoldAnchor1Y) > holdSwipeHoldMoveSlopPx
-                                        ) {
-                                            twoFingerSwipeHoldAnchor0X = anchorLastX
-                                            twoFingerSwipeHoldAnchor0Y = anchorLastY
-                                            twoFingerSwipeHoldAnchor1X = sec.lastX
-                                            twoFingerSwipeHoldAnchor1Y = sec.lastY
-                                            removeCallbacks(twoFingerSwipeHoldRunnable)
-                                            postDelayed(twoFingerSwipeHoldRunnable, holdSwipeHoldTimeoutMs)
-                                        }
+                                        holdSwipeHoldAnchorX = sec.lastX
+                                        holdSwipeHoldAnchorY = sec.lastY
+                                        removeCallbacks(holdAndSwipeHoldRunnable)
+                                        postDelayed(holdAndSwipeHoldRunnable, holdSwipeHoldTimeoutMs)
                                     }
-                                } else {
-                                    cancelTwoFingerSwipeHold()
                                 }
                             } else {
-                                cancelTwoFingerSwipeHold()
-                                val dir = getSwipeDir(sDx, sDy, holdSwipeThresholdPx)
-                                if (dir != 0 && !anchorMoved) {
-                                    if (!isCurrentHoldSwipeHoldExecuted && !isHoldThenHoldExecuted && !isHoldTwoFingerSwipeExecuted) {
-                                        if (pendingHoldSwipeHoldDir != dir) {
-                                            pendingHoldSwipeHoldDir = dir
-                                            holdSwipeHoldAnchorX = sec.lastX
-                                            holdSwipeHoldAnchorY = sec.lastY
-                                            removeCallbacks(holdAndSwipeHoldRunnable)
-                                            postDelayed(holdAndSwipeHoldRunnable, holdSwipeHoldTimeoutMs)
-                                        } else if (abs(sec.lastX - holdSwipeHoldAnchorX) > holdSwipeHoldMoveSlopPx ||
-                                            abs(sec.lastY - holdSwipeHoldAnchorY) > holdSwipeHoldMoveSlopPx
-                                        ) {
-                                            holdSwipeHoldAnchorX = sec.lastX
-                                            holdSwipeHoldAnchorY = sec.lastY
-                                            removeCallbacks(holdAndSwipeHoldRunnable)
-                                            postDelayed(holdAndSwipeHoldRunnable, holdSwipeHoldTimeoutMs)
-                                        }
-                                    }
-                                } else {
-                                    cancelHoldAndSwipeHold()
-                                }
+                                cancelHoldAndSwipeHold()
                             }
                         } else {
                             cancelHoldAndSwipeHold()
                             cancelHoldThenHold()
-                            cancelTwoFingerSwipeHold()
                         }
                         return true
                     }
@@ -2027,26 +1827,18 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
                 MotionEvent.ACTION_POINTER_UP -> {
                     cancelHoldAndSwipeHold()
                     cancelHoldThenHold()
-                    cancelTwoFingerSwipeHold()
                     val liftedId = event.getPointerId(event.actionIndex)
                     val liftedSec = passthroughSecondaryPointers.remove(liftedId)
                     if (liftedSec != null) {
                         liftedSec.lastX = event.getX(event.actionIndex)
                         liftedSec.lastY = event.getY(event.actionIndex)
-                        val activeIdx = event.findPointerIndex(passthroughActivePointerId)
-                        if (activeIdx >= 0) {
-                            anchorLastX = event.getX(activeIdx)
-                            anchorLastY = event.getY(activeIdx)
-                        }
                         val dx = liftedSec.lastX - liftedSec.startX
                         val dy = liftedSec.lastY - liftedSec.startY
 
                         if (!isExploringUpperArea &&
                             !isCurrentHoldSwipeHoldExecuted &&
                             !isHoldThenHoldExecuted &&
-                            !isHoldTwoFingerSwipeExecuted &&
-                            !isTwoFingerSwipeExecuted &&
-                            !isTwoFingerSwipeHoldExecuted
+                            !isHoldTwoFingerSwipeExecuted
                         ) {
                             if (maxSecondaryCountInBatch >= 2) {
                                 if (abs(dx) > holdSwipeThresholdPx || abs(dy) > holdSwipeThresholdPx) {
@@ -2054,17 +1846,7 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
                                     performHoldTwoFingerSwipe(dx, dy)
                                 }
                             } else {
-                                val aDx = anchorLastX - anchorRefX
-                                val aDy = anchorLastY - anchorRefY
-                                val twoFingerDir = getSimultaneousTwoFingerSwipeDir(aDx, aDy, dx, dy)
-                                if (twoFingerDir != 0) {
-                                    performTwoFingerSwipe(twoFingerDir)
-                                } else if (isTwoFingerSimultaneousSwipeActive) {
-                                    val cachedDir = getSwipeDir(lastTwoFingerSwipeDx, lastTwoFingerSwipeDy, holdSwipeThresholdPx)
-                                    if (cachedDir != 0) {
-                                        performTwoFingerSwipe(cachedDir)
-                                    }
-                                } else if (abs(dx) > holdSwipeThresholdPx || abs(dy) > holdSwipeThresholdPx) {
+                                if (abs(dx) > holdSwipeThresholdPx || abs(dy) > holdSwipeThresholdPx) {
                                     performHoldSwipeCursor(dx, dy)
                                 } else {
                                     performSplitTapInput()
@@ -2076,11 +1858,9 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
                             isCurrentHoldSwipeHoldExecuted = false
                             isHoldThenHoldExecuted = false
                             isHoldTwoFingerSwipeExecuted = false
-                            isTwoFingerSimultaneousSwipeActive = false
-                            lastTwoFingerSwipeDx = 0f
-                            lastTwoFingerSwipeDy = 0f
                             maxSecondaryCountInBatch = 0
-                            if (!isTwoFingerSwipeExecuted && !isTwoFingerSwipeHoldExecuted && activeIdx >= 0) {
+                            val activeIdx = event.findPointerIndex(passthroughActivePointerId)
+                            if (activeIdx >= 0) {
                                 val ax = event.getX(activeIdx)
                                 val ay = event.getY(activeIdx)
                                 val loc = IntArray(2)
@@ -2105,50 +1885,7 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
                         return true
                     }
                     if (liftedId == passthroughActivePointerId) {
-                        anchorLastX = event.getX(event.actionIndex)
-                        anchorLastY = event.getY(event.actionIndex)
-                        if (isTwoFingerSwipeExecuted || isTwoFingerSwipeHoldExecuted) {
-                            passthroughActivePointerId = MotionEvent.INVALID_POINTER_ID
-                            resetAllKeys()
-                            return true
-                        }
                         if (passthroughSecondaryPointers.isNotEmpty()) {
-                            if (passthroughSecondaryPointers.size == 1 && maxSecondaryCountInBatch == 1 &&
-                                !isExploringUpperArea &&
-                                !isCurrentHoldSwipeHoldExecuted &&
-                                !isHoldThenHoldExecuted &&
-                                !isHoldTwoFingerSwipeExecuted
-                            ) {
-                                val sec = passthroughSecondaryPointers.values.first()
-                                val secIdx = event.findPointerIndex(sec.pointerId)
-                                if (secIdx >= 0) {
-                                    sec.lastX = event.getX(secIdx)
-                                    sec.lastY = event.getY(secIdx)
-                                }
-                                val aDx = anchorLastX - anchorRefX
-                                val aDy = anchorLastY - anchorRefY
-                                val sDx = sec.lastX - sec.startX
-                                val sDy = sec.lastY - sec.startY
-                                val twoFingerDir = getSimultaneousTwoFingerSwipeDir(aDx, aDy, sDx, sDy)
-                                if (twoFingerDir != 0) {
-                                    performTwoFingerSwipe(twoFingerDir)
-                                    return true
-                                } else if (isTwoFingerSimultaneousSwipeActive) {
-                                    val cachedDir = getSwipeDir(lastTwoFingerSwipeDx, lastTwoFingerSwipeDy, holdSwipeThresholdPx)
-                                    if (cachedDir != 0) {
-                                        performTwoFingerSwipe(cachedDir)
-                                        return true
-                                    }
-                                } else if (abs(aDx) > holdSwipeThresholdPx || abs(aDy) > holdSwipeThresholdPx) {
-                                    primaryLiftedWithSwipe = true
-                                    primaryLiftedSwipeDx = aDx
-                                    primaryLiftedSwipeDy = aDy
-                                    hadAnchorBeforeSecondaryUp = false
-                                    passthroughActivePointerId = MotionEvent.INVALID_POINTER_ID
-                                    resetAllKeys()
-                                    return true
-                                }
-                            }
                             savedAnchorKeyForSecondary = if (hoverCurrentKey != Key.NotSelected) hoverCurrentKey else currentHoverKey
                             hadAnchorBeforeSecondaryUp = true
                             passthroughActivePointerId = MotionEvent.INVALID_POINTER_ID
@@ -2165,32 +1902,6 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
                 MotionEvent.ACTION_UP -> {
                     cancelHoldAndSwipeHold()
                     cancelHoldThenHold()
-                    cancelTwoFingerSwipeHold()
-                    if (isTwoFingerSwipeExecuted || isTwoFingerSwipeHoldExecuted) {
-                        resetPassthroughExploreState()
-                        return true
-                    }
-                    if (passthroughSecondaryPointers.isNotEmpty() && primaryLiftedWithSwipe) {
-                        val liftedId = event.getPointerId(0)
-                        val liftedSec = passthroughSecondaryPointers[liftedId] ?: passthroughSecondaryPointers.values.first()
-                        val secIdx = event.findPointerIndex(liftedSec.pointerId).takeIf { it >= 0 } ?: 0
-                        liftedSec.lastX = event.getX(secIdx)
-                        liftedSec.lastY = event.getY(secIdx)
-                        val sDx = liftedSec.lastX - liftedSec.startX
-                        val sDy = liftedSec.lastY - liftedSec.startY
-                        val aDx = primaryLiftedSwipeDx
-                        val aDy = primaryLiftedSwipeDy
-                        val wasExploringUpper = isExploringUpperArea
-                        val alreadyExecuted = isCurrentHoldSwipeHoldExecuted || isHoldThenHoldExecuted || isHoldTwoFingerSwipeExecuted
-                        resetPassthroughExploreState()
-                        if (!alreadyExecuted && !wasExploringUpper) {
-                            val twoFingerDir = getSimultaneousTwoFingerSwipeDir(aDx, aDy, sDx, sDy)
-                            if (twoFingerDir != 0) {
-                                performTwoFingerSwipe(twoFingerDir)
-                            }
-                        }
-                        return true
-                    }
                     if (passthroughSecondaryPointers.isNotEmpty() && hadAnchorBeforeSecondaryUp) {
                         val liftedId = event.getPointerId(0)
                         val liftedSec = passthroughSecondaryPointers[liftedId] ?: passthroughSecondaryPointers.values.first()

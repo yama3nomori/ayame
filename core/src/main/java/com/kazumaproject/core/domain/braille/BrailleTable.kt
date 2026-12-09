@@ -20,6 +20,8 @@ object BrailleTable {
     const val CODE_YOUON = DOT_4                            // 8:  ④
     const val CODE_YOU_DAKUTEN = DOT_4 or DOT_5             // 24: ④⑤
     const val CODE_YOU_HANDAKUTEN = DOT_4 or DOT_6          // 40: ④⑥
+    const val CODE_SPECIAL_YOUON = DOT_2 or DOT_6           // 34: ②⑥ (特殊音符・合拗音符)
+    const val CODE_SPECIAL_YOU_DAKUTEN = DOT_2 or DOT_5 or DOT_6 // 50: ②⑤⑥ (特殊濁音符・合拗濁音符)
     const val CODE_NUMBER_PREFIX = DOT_3 or DOT_4 or DOT_5 or DOT_6 // 60: ③④⑤⑥
     const val CODE_FOREIGN_PREFIX = DOT_5 or DOT_6          // 48: ⑤⑥
 
@@ -94,8 +96,6 @@ object BrailleTable {
         // 記号（基本6点）
         DOT_2 or DOT_5 to "ー",                                   // 長音符 (②⑤)
         DOT_2 to "っ",                                            // 促音符 (②)
-        DOT_2 or DOT_5 or DOT_6 to "。",                          // 句点 (②⑤⑥)
-        DOT_2 or DOT_6 to "？",                                    // 疑問符 (②⑥)
         DOT_2 or DOT_3 or DOT_5 to "！",                           // 感嘆符 (②③⑤)
         DOT_2 or DOT_3 to "；",                                    // セミコロン (②③)
         DOT_3 or DOT_6 to "－",                                    // ハイフン・マイナス (③⑥)
@@ -105,6 +105,8 @@ object BrailleTable {
         // 記号（⑦⑧独自拡張: 1打目同時押し=⑦, 2打目同時押し=⑧）
         // 括弧類は「開き=⑦、閉じ=⑧」で統一
         DOT_5 or DOT_6 or DOT_8 to "、",                           // 読点 (⑤⑥⑧: 外字符⑤⑥との競合回避)
+        DOT_2 or DOT_5 or DOT_6 or DOT_8 to "。",                  // 句点 (②⑤⑥⑧)
+        DOT_2 or DOT_6 or DOT_8 to "？",                           // 疑問符 (②⑥⑧)
         DOT_5 or DOT_8 to "・",                                    // 中点 (⑤⑧: 濁点⑤との競合回避)
         DOT_3 or DOT_6 or DOT_7 to "「",                           // 始めかぎ括弧 (③⑥⑦)
         DOT_3 or DOT_6 or DOT_8 to "」",                           // 終わりかぎ括弧 (③⑥⑧)
@@ -115,7 +117,7 @@ object BrailleTable {
         DOT_3 or DOT_5 or DOT_6 or DOT_7 to "【",                  // 始めすみ付き括弧 (③⑤⑥⑦)
         DOT_3 or DOT_5 or DOT_6 or DOT_8 to "】",                  // 終わりすみ付き括弧 (③⑤⑥⑧)
         DOT_2 or DOT_6 or DOT_7 to "［",                           // 始め角括弧 (②⑥⑦)
-        DOT_2 or DOT_6 or DOT_8 to "］",                           // 終わり角括弧 (②⑥⑧)
+        DOT_3 or DOT_5 or DOT_8 to "］",                           // 終わり角括弧 (③⑤⑧)
         DOT_1 or DOT_2 or DOT_6 or DOT_7 to "＜",                  // 小なり (①②⑥⑦)
         DOT_3 or DOT_4 or DOT_5 or DOT_8 to "＞",                  // 大なり (③④⑤⑧)
         DOT_2 or DOT_5 or DOT_8 to "〜",                           // 波ダッシュ (②⑤⑧)
@@ -123,7 +125,7 @@ object BrailleTable {
         DOT_2 or DOT_5 or DOT_7 or DOT_8 to "：",                  // コロン (②⑤⑦⑧)
         DOT_2 or DOT_3 or DOT_5 or DOT_8 to "＋",                  // プラス (②③⑤⑧)
         DOT_1 or DOT_6 or DOT_8 to "×",                           // 掛ける (①⑥⑧)
-        DOT_2 or DOT_5 or DOT_6 or DOT_8 to "÷",                  // 割る (②⑤⑥⑧)
+        DOT_3 or DOT_4 or DOT_7 to "÷",                           // 割る (③④⑦)
         DOT_3 or DOT_4 or DOT_8 to "／",                           // スラッシュ (③④⑧)
         DOT_4 or DOT_8 to "＠",                                    // アットマーク (④⑧)
         DOT_3 or DOT_4 or DOT_5 or DOT_6 or DOT_8 to "＃",         // シャープ (③④⑤⑥⑧)
@@ -149,28 +151,46 @@ object BrailleTable {
         "は" to "ぱ", "ひ" to "ぴ", "ふ" to "ぷ", "へ" to "ぺ", "ほ" to "ぽ"
     )
 
-    // 拗音合成マップ (基本文字 -> 拗音)
+    // 拗音合成マップ (基本文字 -> 拗音・開拗音系特殊音)
     private val YOUON_MAP: Map<String, String> = mapOf(
+        "え" to "いぇ",
         "か" to "きゃ", "き" to "きゃ", "く" to "きゅ", "け" to "きぇ", "こ" to "きょ",
-        "さ" to "しゃ", "し" to "しゃ", "す" to "しゅ", "せ" to "しぇ", "そ" to "しょ",
-        "た" to "ちゃ", "ち" to "ちゃ", "つ" to "ちゅ", "て" to "ちぇ", "と" to "ちょ",
+        "さ" to "しゃ", "し" to "すぃ", "す" to "しゅ", "せ" to "しぇ", "そ" to "しょ",
+        "た" to "ちゃ", "ち" to "てぃ", "つ" to "ちゅ", "て" to "ちぇ", "と" to "ちょ",
         "な" to "にゃ", "に" to "にゃ", "ぬ" to "にゅ", "ね" to "にぇ", "の" to "にょ",
         "は" to "ひゃ", "ひ" to "ひゃ", "ふ" to "ひゅ", "へ" to "ひぇ", "ほ" to "ひょ",
         "ま" to "みゃ", "み" to "みゃ", "む" to "みゅ", "め" to "みぇ", "も" to "みょ",
         "ら" to "りゃ", "り" to "りゃ", "る" to "りゅ", "れ" to "りぇ", "ろ" to "りょ"
     )
 
-    // 拗濁音合成マップ
+    // 拗濁音合成マップ (基本文字 -> 拗濁音・開拗濁音系特殊音)
     private val YOU_DAKUTEN_MAP: Map<String, String> = mapOf(
         "か" to "ぎゃ", "き" to "ぎゃ", "く" to "ぎゅ", "け" to "ぎぇ", "こ" to "ぎょ",
-        "さ" to "じゃ", "し" to "じゃ", "す" to "じゅ", "せ" to "じぇ", "そ" to "じょ",
-        "た" to "ぢゃ", "ち" to "ぢゃ", "つ" to "ぢゅ", "て" to "ぢぇ", "と" to "ぢょ",
+        "さ" to "じゃ", "し" to "ずぃ", "す" to "じゅ", "せ" to "じぇ", "そ" to "じょ",
+        "た" to "ぢゃ", "ち" to "でぃ", "つ" to "ぢゅ", "て" to "ぢぇ", "と" to "ぢょ",
         "は" to "びゃ", "ひ" to "びゃ", "ふ" to "びゅ", "へ" to "びぇ", "ほ" to "びょ"
     )
 
-    // 拗半濁音合成マップ
+    // 拗半濁音合成マップ (基本文字 -> 拗半濁音・特殊音: てゅ・ふゃ・ふゅ・ふょ)
     private val YOU_HANDAKUTEN_MAP: Map<String, String> = mapOf(
-        "は" to "ぴゃ", "ひ" to "ぴゃ", "ふ" to "ぴゅ", "へ" to "ぴぇ", "ほ" to "ぴょ"
+        "つ" to "てゅ",
+        "は" to "ぴゃ", "ひ" to "ぴゃ", "ふ" to "ぴゅ", "へ" to "ぴぇ", "ほ" to "ぴょ",
+        "や" to "ふゃ", "ゆ" to "ふゅ", "よ" to "ふょ"
+    )
+
+    // 特殊音・合拗音合成マップ（前置符 ②⑥ + 基本仮名）
+    val SPECIAL_YOUON_MAP: Map<String, String> = mapOf(
+        "あ" to "うぁ", "い" to "うぃ", "え" to "うぇ", "お" to "うぉ",
+        "か" to "くぁ", "き" to "くぃ", "け" to "くぇ", "こ" to "くぉ",
+        "た" to "つぁ", "ち" to "つぃ", "つ" to "とぅ", "て" to "つぇ", "と" to "つぉ",
+        "は" to "ふぁ", "ひ" to "ふぃ", "へ" to "ふぇ", "ほ" to "ふぉ"
+    )
+
+    // 特殊濁音・合拗濁音合成マップ（前置符 ②⑤⑥ + 基本仮名）
+    val SPECIAL_YOU_DAKUTEN_MAP: Map<String, String> = mapOf(
+        "か" to "ぐぁ", "き" to "ぐぃ", "け" to "ぐぇ", "こ" to "ぐぉ",
+        "つ" to "どぅ",
+        "は" to "ゔぁ", "ひ" to "ゔぃ", "へ" to "ゔぇ", "ほ" to "ゔぉ"
     )
 
     // 情報処理用点字（日本の6点コンピュータ点字）英語モード2マス記号の前置符コード
@@ -377,6 +397,14 @@ object BrailleTable {
             }
             BraillePrefixState.YOU_HANDAKUTEN -> {
                 val combined = YOU_HANDAKUTEN_MAP[baseChar] ?: baseChar
+                Pair(combined, BraillePrefixState.NONE)
+            }
+            BraillePrefixState.SPECIAL_YOUON -> {
+                val combined = SPECIAL_YOUON_MAP[baseChar] ?: baseChar
+                Pair(combined, BraillePrefixState.NONE)
+            }
+            BraillePrefixState.SPECIAL_YOU_DAKUTEN -> {
+                val combined = SPECIAL_YOU_DAKUTEN_MAP[baseChar] ?: baseChar
                 Pair(combined, BraillePrefixState.NONE)
             }
             else -> Pair(baseChar, BraillePrefixState.NONE)

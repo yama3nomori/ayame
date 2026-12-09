@@ -1865,6 +1865,8 @@ class BrailleKeyboardView @JvmOverloads constructor(
                     BraillePrefixState.YOUON -> "拗音"
                     BraillePrefixState.YOU_DAKUTEN -> "拗濁音"
                     BraillePrefixState.YOU_HANDAKUTEN -> "拗半濁音"
+                    BraillePrefixState.SPECIAL_YOUON -> "特殊音"
+                    BraillePrefixState.SPECIAL_YOU_DAKUTEN -> "特殊濁音"
                     BraillePrefixState.NUMBER_MODE -> {
                         listener?.onSwitchMode(BrailleInputMode.NUMBER)
                         val widthState = if (isZenkakuNumberMode) "全角" else "半角"
@@ -1933,6 +1935,8 @@ class BrailleKeyboardView @JvmOverloads constructor(
                     BraillePrefixState.YOUON -> "拗音"
                     BraillePrefixState.YOU_DAKUTEN -> "拗濁音"
                     BraillePrefixState.YOU_HANDAKUTEN -> "拗半濁音"
+                    BraillePrefixState.SPECIAL_YOUON -> "特殊音"
+                    BraillePrefixState.SPECIAL_YOU_DAKUTEN -> "特殊濁音"
                     BraillePrefixState.NUMBER_MODE -> "数符"
                     BraillePrefixState.FOREIGN_MODE -> "外字符"
                     BraillePrefixState.ENGLISH_DOT5 -> "記号(⑤)"

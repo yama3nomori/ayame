@@ -238,14 +238,79 @@ class BrailleInputProcessorTest {
         val closeBlackBracket = processor.processStroke(isHalfSpace = true, keyIndices = setOf(2, 3))
         assertEquals("】", (closeBlackBracket as BrailleInputResult.Character).text)
 
-        // 「［」: ②⑥⑦ / 「］」: ②⑥⑧
+        // 「［」: ②⑥⑦ / 「］」: ③⑤⑧
         processor.processStroke(isHalfSpace = true, keyIndices = setOf(2))
         val openSquare = processor.processStroke(isHalfSpace = false, keyIndices = setOf(3))
         assertEquals("［", (openSquare as BrailleInputResult.Character).text)
 
-        processor.processStroke(isHalfSpace = false, keyIndices = setOf(2))
-        val closeSquare = processor.processStroke(isHalfSpace = true, keyIndices = setOf(3))
+        processor.processStroke(isHalfSpace = false, keyIndices = setOf(3))
+        val closeSquare = processor.processStroke(isHalfSpace = true, keyIndices = setOf(2))
         assertEquals("］", (closeSquare as BrailleInputResult.Character).text)
+
+        // 「。」: ②⑤⑥⑧ / 「？」: ②⑥⑧ / 「÷」: ③④⑦ / 「／」: ③④⑧
+        processor.processStroke(isHalfSpace = false, keyIndices = setOf(2))
+        val kuten = processor.processStroke(isHalfSpace = true, keyIndices = setOf(2, 3))
+        assertEquals("。", (kuten as BrailleInputResult.Character).text)
+
+        processor.processStroke(isHalfSpace = false, keyIndices = setOf(2))
+        val question = processor.processStroke(isHalfSpace = true, keyIndices = setOf(3))
+        assertEquals("？", (question as BrailleInputResult.Character).text)
+
+        processor.processStroke(isHalfSpace = true, keyIndices = setOf(3))
+        val divide = processor.processStroke(isHalfSpace = false, keyIndices = setOf(1))
+        assertEquals("÷", (divide as BrailleInputResult.Character).text)
+
+        processor.processStroke(isHalfSpace = false, keyIndices = setOf(3))
+        val slash = processor.processStroke(isHalfSpace = true, keyIndices = setOf(1))
+        assertEquals("／", (slash as BrailleInputResult.Character).text)
+    }
+
+    @Test
+    fun testJapaneseSpecialSounds() {
+        val kanaToCode = BrailleTable.JAPANESE_KANA_MAP.entries.associate { (k, v) -> v to k }
+
+        // 特殊音・合拗音 (前置符 ②⑥ + 基本仮名): うぃ・うぇ・ふぁ・くぁ・つぁ・とぅ 等
+        for ((baseKana, expected) in BrailleTable.SPECIAL_YOUON_MAP) {
+            val baseCode = requireNotNull(kanaToCode[baseKana]) { "Missing kana $baseKana" }
+            val p1 = inputCell(processor, BrailleTable.CODE_SPECIAL_YOUON)
+            assertTrue(p1 is BrailleInputResult.PrefixSet)
+            assertEquals(BraillePrefixState.SPECIAL_YOUON, (p1 as BrailleInputResult.PrefixSet).prefix)
+            val p2 = inputCell(processor, baseCode)
+            assertEquals(expected, (p2 as BrailleInputResult.Character).text)
+            assertEquals(BraillePrefixState.NONE, processor.currentPrefix)
+        }
+
+        // 特殊濁音・合拗濁音 (前置符 ②⑤⑥ + 基本仮名): ゔぁ〜ゔぉ・ぐぁ〜ぐぉ・どぅ
+        for ((baseKana, expected) in BrailleTable.SPECIAL_YOU_DAKUTEN_MAP) {
+            val baseCode = requireNotNull(kanaToCode[baseKana]) { "Missing kana $baseKana" }
+            val p1 = inputCell(processor, BrailleTable.CODE_SPECIAL_YOU_DAKUTEN)
+            assertTrue(p1 is BrailleInputResult.PrefixSet)
+            assertEquals(BraillePrefixState.SPECIAL_YOU_DAKUTEN, (p1 as BrailleInputResult.PrefixSet).prefix)
+            val p2 = inputCell(processor, baseCode)
+            assertEquals(expected, (p2 as BrailleInputResult.Character).text)
+            assertEquals(BraillePrefixState.NONE, processor.currentPrefix)
+        }
+
+        // 拗音・拗濁音・拗半濁音系の特殊音 (いぇ・すぃ・てぃ・ずぃ・でぃ・てゅ・ふゃ・ふゅ・ふょ)
+        val otherSpecialCases = listOf(
+            Triple(BrailleTable.CODE_YOUON, "え", "いぇ"),
+            Triple(BrailleTable.CODE_YOUON, "し", "すぃ"),
+            Triple(BrailleTable.CODE_YOUON, "ち", "てぃ"),
+            Triple(BrailleTable.CODE_YOU_DAKUTEN, "し", "ずぃ"),
+            Triple(BrailleTable.CODE_YOU_DAKUTEN, "ち", "でぃ"),
+            Triple(BrailleTable.CODE_YOU_HANDAKUTEN, "つ", "てゅ"),
+            Triple(BrailleTable.CODE_YOU_HANDAKUTEN, "や", "ふゃ"),
+            Triple(BrailleTable.CODE_YOU_HANDAKUTEN, "ゆ", "ふゅ"),
+            Triple(BrailleTable.CODE_YOU_HANDAKUTEN, "よ", "ふょ")
+        )
+        for ((prefixCode, baseKana, expected) in otherSpecialCases) {
+            val baseCode = requireNotNull(kanaToCode[baseKana]) { "Missing kana $baseKana" }
+            val p1 = inputCell(processor, prefixCode)
+            assertTrue(p1 is BrailleInputResult.PrefixSet)
+            val p2 = inputCell(processor, baseCode)
+            assertEquals(expected, (p2 as BrailleInputResult.Character).text)
+            assertEquals(BraillePrefixState.NONE, processor.currentPrefix)
+        }
     }
 
     private fun inputCell(p: BrailleInputProcessor, code: Int): BrailleInputResult {
@@ -359,6 +424,8 @@ class BrailleInputProcessorTest {
             BrailleTable.CODE_YOUON,
             BrailleTable.CODE_YOU_DAKUTEN,
             BrailleTable.CODE_YOU_HANDAKUTEN,
+            BrailleTable.CODE_SPECIAL_YOUON,
+            BrailleTable.CODE_SPECIAL_YOU_DAKUTEN,
             BrailleTable.CODE_NUMBER_PREFIX,
             BrailleTable.CODE_FOREIGN_PREFIX
         )
