@@ -41,5 +41,17 @@
             app:defaultValue="false"
             app:summary="@string/qwerty_switch_number_key_without_number_preference_sumary" />
 
+        <SwitchPreferenceCompat
+            android:key="qwerty_use_gesture_preference"
+            android:title="@string/qwerty_use_gesture_preference_title"
+            app:defaultValue="false"
+            app:summary="@string/qwerty_use_gesture_preference_summary" />
+
+        <Preference
+            android:key="qwerty_gesture_list_preference"
+            android:title="@string/braille_gesture_list_title"
+            app:isPreferenceVisible="false"
+            app:summary="@string/qwerty_gesture_list_summary" />
+
     </PreferenceCategory>
 </PreferenceScreen>

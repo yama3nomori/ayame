@@ -17,6 +17,7 @@ import com.google.android.material.color.DynamicColors
 import com.google.android.material.color.DynamicColorsOptions
 import com.kazumaproject.markdownhelperkeyboard.R
 import com.kazumaproject.markdownhelperkeyboard.databinding.ActivityMainBinding
+import com.kazumaproject.markdownhelperkeyboard.setting_activity.ui.setting.BrailleGestureListFragment
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -76,6 +77,16 @@ class MainActivity : AppCompatActivity() {
 
     override fun onSupportNavigateUp(): Boolean {
         val navController = findNavController(R.id.nav_host_fragment_activity_main)
+        val isCloseOnBack =
+            navController.currentDestination?.id == R.id.brailleGestureListFragment &&
+                navController.currentBackStackEntry?.arguments?.getBoolean(
+                    BrailleGestureListFragment.ARG_CLOSE_ON_BACK,
+                    false
+                ) == true
+        if (isCloseOnBack) {
+            finish()
+            return true
+        }
         return navController.navigateUp(appBarConfiguration) || super.onSupportNavigateUp()
     }
 
@@ -94,6 +105,30 @@ class MainActivity : AppCompatActivity() {
 
                 "dictionary_fragment_request" -> {
                     navController.navigate(R.id.navigation_learn_dictionary)
+                }
+
+                "braille_gesture_list_request" -> {
+                    val args = Bundle().apply {
+                        putBoolean(BrailleGestureListFragment.ARG_CLOSE_ON_BACK, true)
+                        putString(
+                            BrailleGestureListFragment.ARG_GESTURE_TYPE,
+                            BrailleGestureListFragment.GESTURE_TYPE_BRAILLE
+                        )
+                    }
+                    navController.popBackStack(R.id.navigation_setting, false)
+                    navController.navigate(R.id.brailleGestureListFragment, args)
+                }
+
+                "tenkey_gesture_list_request" -> {
+                    val args = Bundle().apply {
+                        putBoolean(BrailleGestureListFragment.ARG_CLOSE_ON_BACK, true)
+                        putString(
+                            BrailleGestureListFragment.ARG_GESTURE_TYPE,
+                            BrailleGestureListFragment.GESTURE_TYPE_TENKEY
+                        )
+                    }
+                    navController.popBackStack(R.id.navigation_setting, false)
+                    navController.navigate(R.id.brailleGestureListFragment, args)
                 }
             }
         }

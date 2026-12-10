@@ -71,6 +71,7 @@ interface OnBrailleInputListener {
     fun onCut()
     fun onCopy()
     fun onPaste()
+    fun onShowGestureList()
 }
 
 class BrailleKeyboardView @JvmOverloads constructor(
@@ -1470,7 +1471,7 @@ class BrailleKeyboardView @JvmOverloads constructor(
                     val hasStationaryAnchor = stationaryPointers.isNotEmpty()
 
                     if (abs(dx) > swipeThresholdPx || abs(dy) > swipeThresholdPx) {
-                        if (hasStationaryAnchor) {
+                        if (maxPointerCount <= 3 && hasStationaryAnchor) {
                             if (activePointers.size >= 2) {
                                 // 3本指（1本指ホールド + 2本指スワイプ）でのスワイプ指の1本目が離れたケース
                                 val otherSwipingPointer = activePointers.values.firstOrNull { p ->
@@ -1545,7 +1546,7 @@ class BrailleKeyboardView @JvmOverloads constructor(
                     if (!isHoldTwoFingerSwipeExecuted && hadAnchorAtPointerUp && (abs(dx) > swipeThresholdPx || abs(dy) > swipeThresholdPx)) {
                         handleHoldAndSwipe(dx, dy)
                     }
-                } else if (pointerCount >= 2 && hadAnchorAtPointerUp &&
+                } else if (pointerCount in 2..3 && hadAnchorAtPointerUp &&
                     (abs(dx) > swipeThresholdPx || abs(dy) > swipeThresholdPx)
                 ) {
                     // ホールド指がわずかに先に離れ、直後にスワイプ指が離れたケース
@@ -1768,8 +1769,15 @@ class BrailleKeyboardView @JvmOverloads constructor(
             } else if (dy < -swipeThresholdPx) {
                 // 上スワイプ (↑)
                 when {
-                    pointerCount >= 3 -> {
-                        // 3本指以上: 読み上げ上ジェスチャー（全文読み上げ）
+                    pointerCount >= 4 -> {
+                        // 4本指以上: ジェスチャー一覧を表示
+                        vibrate(40)
+                        inputProcessor.resetStroke()
+                        updatePreview()
+                        listener?.onShowGestureList()
+                    }
+                    pointerCount == 3 -> {
+                        // 3本指: 読み上げ上ジェスチャー（全文読み上げ）
                         vibrate(40)
                         listener?.onReadAloudUp()
                     }

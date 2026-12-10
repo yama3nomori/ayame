@@ -275,7 +275,11 @@
     <fragment
         android:id="@+id/kanaPreferenceFragment"
         android:name="com.kazumaproject.markdownhelperkeyboard.setting_activity.ui.setting.KanaPreferenceFragment"
-        android:label="@string/category_kana" />
+        android:label="@string/category_kana">
+        <action
+            android:id="@+id/action_kanaPreferenceFragment_to_brailleGestureListFragment"
+            app:destination="@id/brailleGestureListFragment" />
+    </fragment>
     <fragment
         android:id="@+id/qwertyPreferenceFragment"
         android:name="com.kazumaproject.markdownhelperkeyboard.setting_activity.ui.setting.QwertyPreferenceFragment"
@@ -286,6 +290,9 @@
         <action
             android:id="@+id/action_qwertyPreferenceFragment_to_tenKeyCandidateLetterSizeFragment"
             app:destination="@id/tenKeyCandidateLetterSizeFragment" />
+        <action
+            android:id="@+id/action_qwertyPreferenceFragment_to_brailleGestureListFragment"
+            app:destination="@id/brailleGestureListFragment" />
     </fragment>
 
     <fragment
@@ -296,7 +303,15 @@
     <fragment
         android:id="@+id/braillePreferenceFragment"
         android:name="com.kazumaproject.markdownhelperkeyboard.setting_activity.ui.setting.BraillePreferenceFragment"
-        android:label="@string/category_braille" />
+        android:label="@string/category_braille">
+        <action
+            android:id="@+id/action_braillePreferenceFragment_to_brailleGestureListFragment"
+            app:destination="@id/brailleGestureListFragment" />
+    </fragment>
+    <fragment
+        android:id="@+id/brailleGestureListFragment"
+        android:name="com.kazumaproject.markdownhelperkeyboard.setting_activity.ui.setting.BrailleGestureListFragment"
+        android:label="@string/braille_gesture_list_title" />
     <fragment
         android:id="@+id/tabletPreferenceFragment"
         android:name="com.kazumaproject.markdownhelperkeyboard.setting_activity.ui.setting.TabletPreferenceFragment"

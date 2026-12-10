@@ -15,6 +15,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import com.kazumaproject.markdownhelperkeyboard.BuildConfig
 import com.kazumaproject.markdownhelperkeyboard.R
 import com.kazumaproject.markdownhelperkeyboard.databinding.FragmentSettingMainBinding
+import com.kazumaproject.markdownhelperkeyboard.ime_service.state.KeyboardType
 import com.kazumaproject.markdownhelperkeyboard.repository.RomajiMapRepository
 import com.kazumaproject.markdownhelperkeyboard.repository.UserDictionaryRepository
 import com.kazumaproject.markdownhelperkeyboard.setting_activity.AppPreference
@@ -81,6 +82,20 @@ class SettingMainFragment : Fragment() {
             }
         }
 
+        val isAndroid11OrHigher = GestureAccessibilityHelper.isAndroid11OrHigher()
+        if (!isAndroid11OrHigher) {
+            if (appPreference.tenkey_use_gesture_preference) {
+                appPreference.tenkey_use_gesture_preference = false
+            }
+            if (appPreference.qwerty_use_gesture_preference) {
+                appPreference.qwerty_use_gesture_preference = false
+            }
+            val currentOrder = appPreference.keyboard_order
+            if (KeyboardType.BRAILLE in currentOrder) {
+                appPreference.keyboard_order = currentOrder.filter { it != KeyboardType.BRAILLE }
+            }
+        }
+
         // 設定カテゴリ一覧を定義
         val categories = buildList {
             add(
@@ -138,6 +153,8 @@ class SettingMainFragment : Fragment() {
                         titleRes = R.string.category_braille,
                         summaryRes = R.string.setting_category_braille_summary,
                         actionId = R.id.action_navigation_setting_to_braillePreferenceFragment,
+                        isEnabled = isAndroid11OrHigher,
+                        disabledNoteRes = if (isAndroid11OrHigher) null else R.string.android_11_or_higher_required_message,
                     )
                 )
             }

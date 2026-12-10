@@ -494,4 +494,105 @@
     <!-- ユーザー補助サービス -->
     <string name="accessibility_service_summary">TalkBack使用時に、点字入力やフリックなどの直接タッチ操作を行えるようにします。</string>
     <string name="accessibility_service_description">TalkBack使用時に、アヤメキーボードのジェスチャー操作や点字キーボードが使用できるようにします。\n適用されるのはキーボードの入力エリアのみで、それ以外の画面では通常のTalkBack操作がそのまま使えます。画面内容の読み取りや入力内容の収集・外部送信は一切行いません。</string>
+
+    <!-- ジェスチャー設定 -->
+    <string name="tenkey_use_gesture_preference_title">ジェスチャーを使用する</string>
+    <string name="tenkey_use_gesture_preference_summary">テンキーキーボードでジェスチャー操作を有効にします</string>
+    <string name="qwerty_use_gesture_preference_title">ジェスチャーを使用する</string>
+    <string name="qwerty_use_gesture_preference_summary">QWERTYキーボードでジェスチャー操作を有効にします</string>
+    <string name="gesture_accessibility_dialog_title">ユーザー補助の許可が必要です</string>
+    <string name="gesture_accessibility_dialog_message">ジェスチャー機能を使用するには、端末の「ユーザー補助」設定で「アヤメキーボード」を許可する必要があります。</string>
+    <string name="braille_accessibility_dialog_message">点字キーボードを使用するには、端末の「ユーザー補助」設定で「アヤメキーボード」を許可する必要があります。</string>
+    <string name="gesture_accessibility_dialog_open_settings">ユーザー補助を開く</string>
+    <string name="android_11_or_higher_required_message">※Android 11以上で使用できます</string>
+
+    <!-- 点字キーボード ジェスチャー一覧 -->
+    <string name="braille_gesture_list_title">ジェスチャー一覧</string>
+    <string name="braille_gesture_list_summary">点字キーボードで使用できるジェスチャーを確認します</string>
+    <string name="tenkey_gesture_list_summary">テンキーキーボードで使用できるジェスチャーを確認します</string>
+    <string name="qwerty_gesture_list_summary">QWERTYキーボードで使用できるジェスチャーを確認します</string>
+    <string name="braille_gesture_list_close">閉じる</string>
+    <string name="tenkey_gesture_split_tap_op">1本指ホールド ＋ もう1本指 タップ</string>
+    <string name="tenkey_gesture_split_tap_desc">選択中のキーを入力</string>
+    <string name="tenkey_gesture_section_edit">1本指ホールド＋2本指の操作（編集）</string>
+
+    <string name="braille_gesture_section_one_finger">1本指ジェスチャー</string>
+    <string name="braille_gesture_1f_left_op">1本指 左スワイプ</string>
+    <string name="braille_gesture_1f_left_desc">1文字削除（入力中の点字ストロークがある場合は取り消し）</string>
+    <string name="braille_gesture_1f_right_op">1本指 右スワイプ</string>
+    <string name="braille_gesture_1f_right_desc">スペース / 変換</string>
+    <string name="braille_gesture_1f_down_op">1本指 下スワイプ</string>
+    <string name="braille_gesture_1f_down_desc">日本語（入力中）：予測変換・次の変換候補\n日本語（カタカナ未入力時）／英語・数字：全角・半角切替</string>
+    <string name="braille_gesture_1f_up_op">1本指 上スワイプ</string>
+    <string name="braille_gesture_1f_up_desc">日本語（未入力時）：ひらがな・カタカナ切替\n日本語（変換前）：全角カタカナ変換 /（変換中）：前の変換候補\n英語：キャプス・キャプスロック切替</string>
+    <string name="braille_gesture_1f_left_hold_op">1本指 左スワイプして長押し</string>
+    <string name="braille_gesture_1f_left_hold_desc">未確定文字列の一括削除 / 行頭まで削除</string>
+    <string name="braille_gesture_1f_right_hold_op">1本指 右スワイプして長押し</string>
+    <string name="braille_gesture_1f_right_hold_desc">行末まで削除</string>
+
+    <string name="braille_gesture_section_two_finger">2本指ジェスチャー</string>
+    <string name="braille_gesture_2f_left_op">2本指 左スワイプ</string>
+    <string name="braille_gesture_2f_left_desc">キーボードを閉じる</string>
+    <string name="braille_gesture_2f_right_op">2本指 右スワイプ</string>
+    <string name="braille_gesture_2f_right_desc">エンター（確定 / 改行）</string>
+    <string name="braille_gesture_2f_down_op">2本指 下スワイプ</string>
+    <string name="braille_gesture_2f_down_desc">入力モード切替（日本語 / 英語 / 数字）</string>
+    <string name="braille_gesture_2f_up_op">2本指 上スワイプ</string>
+    <string name="braille_gesture_2f_up_desc">記号キーボード表示 / 非表示</string>
+    <string name="braille_gesture_2f_long_press_op">2本指 長押し</string>
+    <string name="braille_gesture_2f_long_press_desc">音声入力を開始</string>
+    <string name="braille_gesture_2f_left_hold_op">2本指 左スワイプして長押し</string>
+    <string name="braille_gesture_2f_left_hold_desc">全選択</string>
+    <string name="braille_gesture_2f_right_hold_op">2本指 右スワイプして長押し</string>
+    <string name="braille_gesture_2f_right_hold_desc">貼り付け</string>
+    <string name="braille_gesture_2f_up_hold_op">2本指 上スワイプして長押し</string>
+    <string name="braille_gesture_2f_up_hold_desc">切り取り</string>
+    <string name="braille_gesture_2f_down_hold_op">2本指 下スワイプして長押し</string>
+    <string name="braille_gesture_2f_down_hold_desc">コピー</string>
+
+    <string name="braille_gesture_section_hold_and_swipe">1本指ホールド＋別の指の操作</string>
+    <string name="braille_gesture_hold_1f_left_op">1本指ホールド ＋ 1本指 左スワイプ</string>
+    <string name="braille_gesture_hold_1f_left_desc">カーソルを左へ移動（変換中は前の候補）</string>
+    <string name="braille_gesture_hold_1f_right_op">1本指ホールド ＋ 1本指 右スワイプ</string>
+    <string name="braille_gesture_hold_1f_right_desc">カーソルを右へ移動（変換中は次の候補）</string>
+    <string name="braille_gesture_hold_1f_up_op">1本指ホールド ＋ 1本指 上スワイプ</string>
+    <string name="braille_gesture_hold_1f_up_desc">カーソルを上の行へ移動</string>
+    <string name="braille_gesture_hold_1f_down_op">1本指ホールド ＋ 1本指 下スワイプ</string>
+    <string name="braille_gesture_hold_1f_down_desc">カーソルを下の行へ移動</string>
+    <string name="braille_gesture_hold_1f_left_hold_op">1本指ホールド ＋ 1本指 左スワイプして長押し</string>
+    <string name="braille_gesture_hold_1f_left_hold_desc">行頭へ移動</string>
+    <string name="braille_gesture_hold_1f_right_hold_op">1本指ホールド ＋ 1本指 右スワイプして長押し</string>
+    <string name="braille_gesture_hold_1f_right_hold_desc">行末へ移動</string>
+    <string name="braille_gesture_hold_1f_up_hold_op">1本指ホールド ＋ 1本指 上スワイプして長押し</string>
+    <string name="braille_gesture_hold_1f_up_hold_desc">文頭へ移動</string>
+    <string name="braille_gesture_hold_1f_down_hold_op">1本指ホールド ＋ 1本指 下スワイプして長押し</string>
+    <string name="braille_gesture_hold_1f_down_hold_desc">文末へ移動</string>
+    <string name="braille_gesture_hold_then_hold_op">1本指ホールド ＋ もう1本指を続けて長押し</string>
+    <string name="braille_gesture_hold_then_hold_desc">文字選択モードの On / Off 切替</string>
+    <string name="braille_gesture_hold_2f_left_op">1本指ホールド ＋ 2本指 左スワイプ</string>
+    <string name="braille_gesture_hold_2f_left_desc">全選択</string>
+    <string name="braille_gesture_hold_2f_right_op">1本指ホールド ＋ 2本指 右スワイプ</string>
+    <string name="braille_gesture_hold_2f_right_desc">貼り付け</string>
+    <string name="braille_gesture_hold_2f_up_op">1本指ホールド ＋ 2本指 上スワイプ</string>
+    <string name="braille_gesture_hold_2f_up_desc">切り取り</string>
+    <string name="braille_gesture_hold_2f_down_op">1本指ホールド ＋ 2本指 下スワイプ</string>
+    <string name="braille_gesture_hold_2f_down_desc">コピー</string>
+
+    <string name="braille_gesture_section_three_finger">3本指ジェスチャー（読み上げ）</string>
+    <string name="braille_gesture_3f_long_press_op">3本指 長押し</string>
+    <string name="braille_gesture_3f_long_press_desc">入力中の文字 / 現在行を読み上げ</string>
+    <string name="braille_gesture_3f_left_op">3本指 左スワイプ</string>
+    <string name="braille_gesture_3f_left_desc">入力中の文字 / 現在行を詳細読み上げ</string>
+    <string name="braille_gesture_3f_up_op">3本指 上スワイプ</string>
+    <string name="braille_gesture_3f_up_desc">全文を読み上げ</string>
+    <string name="braille_gesture_3f_right_op">3本指 右スワイプ</string>
+    <string name="braille_gesture_3f_right_desc">カーソル位置から末尾まで読み上げ</string>
+    <string name="braille_gesture_3f_down_op">3本指 下スワイプ</string>
+    <string name="braille_gesture_3f_down_desc">カーソル位置を読み上げ</string>
+
+    <string name="braille_gesture_section_four_finger">4本指ジェスチャー</string>
+    <string name="braille_gesture_4f_long_press_op">4本指 長押し</string>
+    <string name="braille_gesture_4f_long_press_desc">4本の指の位置に合わせて点字キーの位置を調整</string>
+    <string name="braille_gesture_4f_up_op">4本指 上スワイプ</string>
+    <string name="braille_gesture_4f_up_desc">ジェスチャー一覧を表示</string>
 </resources>

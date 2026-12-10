@@ -315,6 +315,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
     private var isCustomKeyboardTwoWordsOutputEnable: Boolean? = false
     private var tenkeyQWERTYSwitchNumber: Boolean? = false
     private var tenkeyQKeymapGuide: Boolean? = false
+    private var tenkeyUseGesturePreference: Boolean? = false
 
     private var floatingCandidateWindow: PopupWindow? = null
     private lateinit var floatingCandidateView: View
@@ -616,6 +617,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
     private var customKeyBorderWidth: Int? = 1
 
     private var qwertySwitchNumberKeyWithoutNumberPreference: Boolean? = false
+    private var qwertyUseGesturePreference: Boolean? = false
     private var volumeKeyCursorMovePreference: Boolean? = false
     private var volumeKeyCursorMoveAnnouncePreference: Boolean? = false
     private val pendingCursorMoveCount = java.util.concurrent.atomic.AtomicInteger(0)
@@ -1298,12 +1300,19 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         physicalKeyboardFloatingYPosition = 150
         _suggestionViewStatus.update { true }
         appPreference.apply {
+            val isAndroid11OrHigher = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
             val devKeyboards = if (com.kazumaproject.markdownhelperkeyboard.BuildConfig.DEBUG) {
-                listOf(KeyboardType.BRAILLE, KeyboardType.TENKEY_BETA)
+                if (isAndroid11OrHigher) {
+                    listOf(KeyboardType.BRAILLE, KeyboardType.TENKEY_BETA)
+                } else {
+                    listOf(KeyboardType.TENKEY_BETA)
+                }
             } else {
                 emptyList()
             }
-            keyboardOrder = (keyboard_order + devKeyboards).distinct()
+            keyboardOrder = (keyboard_order + devKeyboards)
+                .filter { isAndroid11OrHigher || it != KeyboardType.BRAILLE }
+                .distinct()
             candidateTabOrder = candidate_tab_order
             mozcUTPersonName = mozc_ut_person_names_preference ?: false
             mozcUTPlaces = mozc_ut_places_preference ?: false
@@ -1354,6 +1363,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
             isCustomKeyboardTwoWordsOutputEnable = custom_keyboard_two_words_output ?: true
             tenkeyQWERTYSwitchNumber = tenkey_qwerty_switch_number_layout ?: false
             tenkeyQKeymapGuide = tenkey_keymap_guide_layout ?: false
+            tenkeyUseGesturePreference = if (isAndroid11OrHigher) tenkey_use_gesture_preference else false
             isKeyboardFloatingMode = is_floating_mode ?: false
             isKeyboardRounded = keyboard_corner_round_preference
             bunsetsuSeparation = bunsetsu_separation_preference
@@ -1463,6 +1473,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
             customKeyBorderWidth = custom_theme_border_width
             qwertySwitchNumberKeyWithoutNumberPreference =
                 qwerty_switch_number_key_without_number_preference
+            qwertyUseGesturePreference = if (isAndroid11OrHigher) qwerty_use_gesture_preference else false
 
             enableTypoCorrectionJapaneseFlickKeyboardPreference =
                 enable_typo_correction_japanese_flick_keyboard_preference
@@ -2265,6 +2276,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         isCustomKeyboardTwoWordsOutputEnable = null
         tenkeyQWERTYSwitchNumber = null
         tenkeyQKeymapGuide = null
+        tenkeyUseGesturePreference = null
         isKeyboardFloatingMode = null
         isKeyboardRounded = null
         bunsetsuSeparation = null
@@ -2294,6 +2306,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         circularFlickWindowScale = null
         customKeyBorderWidth = null
         qwertySwitchNumberKeyWithoutNumberPreference = null
+        qwertyUseGesturePreference = null
 
         enableTypoCorrectionJapaneseFlickKeyboardPreference = null
         enableTypoCorrectionQwertyEnglishKeyboardPreference = null
@@ -2666,6 +2679,8 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
             val currentKeyboard = keyboardOrder.getOrNull(currentKeyboardOrder)
             val isTabletGojuonFallback = isTablet == true && tabletGojuonLayoutPreference == true
             mainView.keyboardView.isPassthroughMode = currentKeyboard == KeyboardType.TENKEY_BETA
+            mainView.keyboardView.isGestureEnabled = (tenkeyUseGesturePreference == true) || currentKeyboard == KeyboardType.TENKEY_BETA
+            mainView.qwertyView.isGestureEnabled = (qwertyUseGesturePreference == true)
             mainView.keyboardView.isAyameMode = currentKeyboard == KeyboardType.AYAME_TENKEY && !isTabletGojuonFallback
             mainView.qwertyView.isAyameMode = currentKeyboard == KeyboardType.AYAME_QWERTY || currentKeyboard == KeyboardType.AYAME_ROMAJI
             mainView.customLayoutDefault.isAyameMode = currentKeyboard == KeyboardType.AYAME_NUMERIC
@@ -4796,6 +4811,13 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                         }
                     }
                 }
+
+                override fun onShowGestureList() {
+                    playSoundKeyInput()
+                    vibrateKeyInput()
+                    announceTextForce(getString(R.string.braille_gesture_list_title), allowSameText = true)
+                    launchSettingsActivity("braille_gesture_list_request")
+                }
             }
         }
     }
@@ -5079,6 +5101,13 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                             announceTextForce("クリップボードが空です", allowSameText = true)
                         }
                     }
+                }
+
+                override fun onShowGestureList() {
+                    playSoundKeyInput()
+                    vibrateKeyInput()
+                    announceTextForce(getString(R.string.braille_gesture_list_title), allowSameText = true)
+                    launchSettingsActivity("tenkey_gesture_list_request")
                 }
             }
             onPassthroughServiceStateChanged()
@@ -6805,6 +6834,8 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
             val isAyame = type == KeyboardType.AYAME_TENKEY || type == KeyboardType.AYAME_QWERTY || type == KeyboardType.AYAME_ROMAJI || type == KeyboardType.AYAME_NUMERIC || type == KeyboardType.AYAME_TABLET_KANA
             Timber.d("showKeyboard: isAyame=$isAyame, type=$type")
             keyboardView.isPassthroughMode = type == KeyboardType.TENKEY_BETA
+            keyboardView.isGestureEnabled = (tenkeyUseGesturePreference == true) || type == KeyboardType.TENKEY_BETA
+            qwertyView.isGestureEnabled = (qwertyUseGesturePreference == true)
             floatingKeyboardBinding?.keyboardViewFloating?.isPassthroughMode = false
             keyboardView.isAyameMode = type == KeyboardType.AYAME_TENKEY && !isTabletGojuonFallback
             floatingKeyboardBinding?.keyboardViewFloating?.isAyameMode = type == KeyboardType.AYAME_TENKEY && !isTabletGojuonFallback
@@ -7209,7 +7240,11 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         val intent = Intent(this, MainActivity::class.java)
 
         // Add the flag required to start an Activity from a Service
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        intent.addFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+        )
 
         // Add the specific request as an extra
         intent.putExtra("openSettingActivity", navigationRequest)
@@ -12175,6 +12210,13 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                 val insertString = inputString.value
                 Timber.d("setOnDeleteLeftFlickListener called: [$insertString]")
                 deleteWordOrSymbolsBeforeCursor(insertString)
+            }
+
+            setOnShowGestureListListener {
+                playSoundKeyInput()
+                vibrateKeyInput()
+                announceTextForce(getString(R.string.braille_gesture_list_title), allowSameText = true)
+                launchSettingsActivity("tenkey_gesture_list_request")
             }
         }
     }

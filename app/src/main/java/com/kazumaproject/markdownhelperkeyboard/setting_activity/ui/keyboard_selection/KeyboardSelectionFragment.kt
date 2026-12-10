@@ -26,6 +26,7 @@ import com.kazumaproject.markdownhelperkeyboard.R
 import com.kazumaproject.markdownhelperkeyboard.databinding.FragmentKeyboardSelectionBinding
 import com.kazumaproject.markdownhelperkeyboard.ime_service.state.KeyboardType
 import com.kazumaproject.markdownhelperkeyboard.setting_activity.AppPreference
+import com.kazumaproject.markdownhelperkeyboard.setting_activity.ui.setting.GestureAccessibilityHelper
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import java.util.Collections
@@ -44,6 +45,7 @@ class KeyboardSelectionFragment : Fragment() {
 
     private lateinit var keyboardSelectionAdapter: KeyboardSelectionAdapter
     private lateinit var itemTouchHelper: ItemTouchHelper
+    private var pendingAddBrailleKeyboard = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -70,7 +72,12 @@ class KeyboardSelectionFragment : Fragment() {
         observeUiState()
 
         if (savedInstanceState == null) {
-            viewModel.setInitialKeyboards(appPreferences.keyboard_order)
+            val initialKeyboards = if (GestureAccessibilityHelper.isAndroid11OrHigher()) {
+                appPreferences.keyboard_order
+            } else {
+                appPreferences.keyboard_order.filter { it != KeyboardType.BRAILLE }
+            }
+            viewModel.setInitialKeyboards(initialKeyboards)
         }
     }
 
@@ -253,8 +260,10 @@ class KeyboardSelectionFragment : Fragment() {
     }
 
     private fun showAddKeyboardDialog() {
+        val isAndroid11OrHigher = GestureAccessibilityHelper.isAndroid11OrHigher()
         val allKeyboardTypes = KeyboardType.entries.filter {
             it != KeyboardType.CUSTOM &&
+                    (isAndroid11OrHigher || it != KeyboardType.BRAILLE) &&
                     (com.kazumaproject.markdownhelperkeyboard.BuildConfig.DEBUG || (it != KeyboardType.TABLET_KANA && it != KeyboardType.AYAME_TABLET_KANA && it != KeyboardType.BRAILLE && it != KeyboardType.TENKEY_BETA))
         }.toTypedArray()
         val currentKeyboards = viewModel.uiState.value.keyboards
@@ -268,11 +277,37 @@ class KeyboardSelectionFragment : Fragment() {
             .setTitle(com.kazumaproject.core.R.string.add_keyboard_dialog_title)
             .setItems(dialogItems) { dialog, which ->
                 val selectedKeyboard = availableKeyboards[which]
+                dialog.dismiss()
+                if (selectedKeyboard == KeyboardType.BRAILLE &&
+                    !GestureAccessibilityHelper.isAyameAccessibilityServiceEnabled(requireContext())
+                ) {
+                    GestureAccessibilityHelper.showAccessibilityPermissionDialog(
+                        context = requireContext(),
+                        messageResId = R.string.braille_accessibility_dialog_message
+                    ) {
+                        pendingAddBrailleKeyboard = true
+                    }
+                    return@setItems
+                }
                 val newList = currentKeyboards.toMutableList().apply { add(selectedKeyboard) }
                 viewModel.updateKeyboardOrder(newList)
-                dialog.dismiss()
             }
             .show()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (pendingAddBrailleKeyboard) {
+            pendingAddBrailleKeyboard = false
+            if (GestureAccessibilityHelper.isAyameAccessibilityServiceEnabled(requireContext())) {
+                val currentKeyboards = viewModel.uiState.value.keyboards
+                if (KeyboardType.BRAILLE !in currentKeyboards) {
+                    val newList = currentKeyboards.toMutableList().apply { add(KeyboardType.BRAILLE) }
+                    viewModel.updateKeyboardOrder(newList)
+                    appPreferences.keyboard_order = newList
+                }
+            }
+        }
     }
 
     override fun onPause() {

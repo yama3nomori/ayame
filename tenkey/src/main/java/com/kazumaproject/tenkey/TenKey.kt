@@ -760,6 +760,7 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
         fun onCut()
         fun onCopy()
         fun onPaste()
+        fun onShowGestureList()
     }
 
     private data class PassthroughSecondaryPointer(
@@ -789,8 +790,14 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
     private var isCurrentHoldSwipeHoldExecuted: Boolean = false
     private var isHoldThenHoldExecuted: Boolean = false
     private var isHoldTwoFingerSwipeExecuted: Boolean = false
+    private var isFourFingerSwipeExecuted: Boolean = false
     private var isExploringUpperArea: Boolean = false
     private var hasSplitTapInputOccurred: Boolean = false
+
+    var isGestureEnabled: Boolean = false
+    private val normalFourFingerStartPositions = mutableMapOf<Int, Pair<Float, Float>>()
+    private var isNormalFourFingerGestureActive: Boolean = false
+    private var isNormalFourFingerGestureTriggered: Boolean = false
 
     private val holdSwipeThresholdPx: Float = 40f * context.resources.displayMetrics.density
     private val holdSwipeHoldMoveSlopPx: Float = 12f * context.resources.displayMetrics.density
@@ -976,6 +983,7 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
         isCurrentHoldSwipeHoldExecuted = false
         isHoldThenHoldExecuted = false
         isHoldTwoFingerSwipeExecuted = false
+        isFourFingerSwipeExecuted = false
         hasSplitTapInputOccurred = false
         hoverVelocityTracker?.recycle()
         hoverVelocityTracker = null
@@ -1661,6 +1669,89 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (isPassthroughActive() && accessibilityManager.isTouchExplorationEnabled) {
             parent?.requestDisallowInterceptTouchEvent(true)
+            return super.dispatchTouchEvent(ev)
+        }
+        if (isGestureEnabled) {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    normalFourFingerStartPositions.clear()
+                    isNormalFourFingerGestureActive = false
+                    isNormalFourFingerGestureTriggered = false
+                    normalFourFingerStartPositions[ev.getPointerId(0)] = Pair(ev.getX(0), ev.getY(0))
+                }
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    val idx = ev.actionIndex
+                    normalFourFingerStartPositions[ev.getPointerId(idx)] = Pair(ev.getX(idx), ev.getY(idx))
+                    if (ev.pointerCount >= 4 && !isNormalFourFingerGestureActive) {
+                        isNormalFourFingerGestureActive = true
+                        isNormalFourFingerGestureTriggered = false
+                        parent?.requestDisallowInterceptTouchEvent(true)
+                        val cancelEvent = MotionEvent.obtain(ev).apply {
+                            action = MotionEvent.ACTION_CANCEL
+                        }
+                        super.dispatchTouchEvent(cancelEvent)
+                        cancelEvent.recycle()
+                        return true
+                    }
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (isNormalFourFingerGestureActive) {
+                        if (!isNormalFourFingerGestureTriggered) {
+                            var swipedUpCount = 0
+                            for (i in 0 until ev.pointerCount) {
+                                val start = normalFourFingerStartPositions[ev.getPointerId(i)] ?: continue
+                                val dx = ev.getX(i) - start.first
+                                val dy = ev.getY(i) - start.second
+                                if (dy < -holdSwipeThresholdPx && abs(dy) > abs(dx)) {
+                                    swipedUpCount++
+                                }
+                            }
+                            if (swipedUpCount >= 2) {
+                                isNormalFourFingerGestureTriggered = true
+                                onPassthroughHoldSwipeListener?.onShowGestureList()
+                            }
+                        }
+                        return true
+                    }
+                }
+                MotionEvent.ACTION_POINTER_UP -> {
+                    if (isNormalFourFingerGestureActive) {
+                        if (!isNormalFourFingerGestureTriggered) {
+                            val idx = ev.actionIndex
+                            val start = normalFourFingerStartPositions[ev.getPointerId(idx)]
+                            if (start != null) {
+                                val dx = ev.getX(idx) - start.first
+                                val dy = ev.getY(idx) - start.second
+                                if (dy < -holdSwipeThresholdPx && abs(dy) > abs(dx)) {
+                                    isNormalFourFingerGestureTriggered = true
+                                    onPassthroughHoldSwipeListener?.onShowGestureList()
+                                }
+                            }
+                        }
+                        return true
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (isNormalFourFingerGestureActive) {
+                        if (ev.actionMasked == MotionEvent.ACTION_UP && !isNormalFourFingerGestureTriggered) {
+                            val start = normalFourFingerStartPositions[ev.getPointerId(0)]
+                            if (start != null) {
+                                val dx = ev.getX(0) - start.first
+                                val dy = ev.getY(0) - start.second
+                                if (dy < -holdSwipeThresholdPx && abs(dy) > abs(dx)) {
+                                    isNormalFourFingerGestureTriggered = true
+                                    onPassthroughHoldSwipeListener?.onShowGestureList()
+                                }
+                            }
+                        }
+                        normalFourFingerStartPositions.clear()
+                        isNormalFourFingerGestureActive = false
+                        isNormalFourFingerGestureTriggered = false
+                        return true
+                    }
+                    normalFourFingerStartPositions.clear()
+                }
+            }
         }
         return super.dispatchTouchEvent(ev)
     }
@@ -1718,6 +1809,7 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
                     isCurrentHoldSwipeHoldExecuted = false
                     isHoldThenHoldExecuted = false
                     isHoldTwoFingerSwipeExecuted = false
+                    isFourFingerSwipeExecuted = false
                     hasSplitTapInputOccurred = false
                     pointerIndex = 0
                     normalizedAction = MotionEvent.ACTION_HOVER_ENTER
@@ -1735,6 +1827,7 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
                             isCurrentHoldSwipeHoldExecuted = false
                             isHoldThenHoldExecuted = false
                             isHoldTwoFingerSwipeExecuted = false
+                            isFourFingerSwipeExecuted = false
                             maxSecondaryCountInBatch = 0
                             val activeIdx = event.findPointerIndex(passthroughActivePointerId)
                             if (activeIdx >= 0) {
@@ -1838,9 +1931,20 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
                         if (!isExploringUpperArea &&
                             !isCurrentHoldSwipeHoldExecuted &&
                             !isHoldThenHoldExecuted &&
-                            !isHoldTwoFingerSwipeExecuted
+                            !isHoldTwoFingerSwipeExecuted &&
+                            !isFourFingerSwipeExecuted
                         ) {
-                            if (maxSecondaryCountInBatch >= 2) {
+                            if (maxSecondaryCountInBatch >= 3) {
+                                if (dy < -holdSwipeThresholdPx && abs(dy) > abs(dx)) {
+                                    isFourFingerSwipeExecuted = true
+                                    hasSplitTapInputOccurred = true
+                                    wasFlickingGesture = false
+                                    isHoverDragActive = false
+                                    resetHoverDragStates()
+                                    announceTextRunnable?.let { removeCallbacks(it) }
+                                    onPassthroughHoldSwipeListener?.onShowGestureList()
+                                }
+                            } else if (maxSecondaryCountInBatch >= 2) {
                                 if (abs(dx) > holdSwipeThresholdPx || abs(dy) > holdSwipeThresholdPx) {
                                     isHoldTwoFingerSwipeExecuted = true
                                     performHoldTwoFingerSwipe(dx, dy)
@@ -1858,6 +1962,7 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
                             isCurrentHoldSwipeHoldExecuted = false
                             isHoldThenHoldExecuted = false
                             isHoldTwoFingerSwipeExecuted = false
+                            isFourFingerSwipeExecuted = false
                             maxSecondaryCountInBatch = 0
                             val activeIdx = event.findPointerIndex(passthroughActivePointerId)
                             if (activeIdx >= 0) {
@@ -1911,12 +2016,16 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
                         val dx = liftedSec.lastX - liftedSec.startX
                         val dy = liftedSec.lastY - liftedSec.startY
                         val savedKey = savedAnchorKeyForSecondary
-                        val alreadyExecuted = isCurrentHoldSwipeHoldExecuted || isHoldThenHoldExecuted || isHoldTwoFingerSwipeExecuted
+                        val alreadyExecuted = isCurrentHoldSwipeHoldExecuted || isHoldThenHoldExecuted || isHoldTwoFingerSwipeExecuted || isFourFingerSwipeExecuted
                         val batchCount = maxSecondaryCountInBatch
                         val wasExploringUpper = isExploringUpperArea
                         resetPassthroughExploreState()
                         if (!alreadyExecuted && !wasExploringUpper) {
-                            if (abs(dx) > holdSwipeThresholdPx || abs(dy) > holdSwipeThresholdPx) {
+                            if (batchCount >= 3) {
+                                if (dy < -holdSwipeThresholdPx && abs(dy) > abs(dx)) {
+                                    onPassthroughHoldSwipeListener?.onShowGestureList()
+                                }
+                            } else if (abs(dx) > holdSwipeThresholdPx || abs(dy) > holdSwipeThresholdPx) {
                                 if (batchCount >= 2) {
                                     performHoldTwoFingerSwipe(dx, dy)
                                 } else {

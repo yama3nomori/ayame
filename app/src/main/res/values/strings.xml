@@ -497,4 +497,105 @@
     <!-- Accessibility service -->
     <string name="accessibility_service_summary">Enables direct touch input such as Braille and flick gestures while using TalkBack.</string>
     <string name="accessibility_service_description">Enables Ayame Keyboard gesture operations and the Braille keyboard while using TalkBack.\nThis applies only to the keyboard input area; normal TalkBack operations continue to work everywhere else on the screen. This service never reads screen content, nor does it collect or transmit your input data.</string>
+
+    <!-- Gesture settings -->
+    <string name="tenkey_use_gesture_preference_title">Use gestures</string>
+    <string name="tenkey_use_gesture_preference_summary">Enables gesture operations on the ten-key keyboard.</string>
+    <string name="qwerty_use_gesture_preference_title">Use gestures</string>
+    <string name="qwerty_use_gesture_preference_summary">Enables gesture operations on the QWERTY keyboard.</string>
+    <string name="gesture_accessibility_dialog_title">Accessibility Permission Required</string>
+    <string name="gesture_accessibility_dialog_message">To use gesture features, you need to allow Ayame Keyboard in your device\'s Accessibility settings.</string>
+    <string name="braille_accessibility_dialog_message">To use the Braille keyboard, you need to allow Ayame Keyboard in your device\'s Accessibility settings.</string>
+    <string name="gesture_accessibility_dialog_open_settings">Open Accessibility Settings</string>
+    <string name="android_11_or_higher_required_message">* Available on Android 11 or higher.</string>
+
+    <!-- Braille keyboard gesture list -->
+    <string name="braille_gesture_list_title">Gesture list</string>
+    <string name="braille_gesture_list_summary">View available gestures for the Braille keyboard</string>
+    <string name="tenkey_gesture_list_summary">View available gestures for the ten-key keyboard</string>
+    <string name="qwerty_gesture_list_summary">View available gestures for the QWERTY keyboard</string>
+    <string name="braille_gesture_list_close">Close</string>
+    <string name="tenkey_gesture_split_tap_op">1-finger hold + tap with another finger</string>
+    <string name="tenkey_gesture_split_tap_desc">Input the currently selected key</string>
+    <string name="tenkey_gesture_section_edit">1-finger hold + 2-finger gestures (Edit)</string>
+
+    <string name="braille_gesture_section_one_finger">One-finger gestures</string>
+    <string name="braille_gesture_1f_left_op">1-finger swipe left</string>
+    <string name="braille_gesture_1f_left_desc">Delete one character (or cancel current braille stroke)</string>
+    <string name="braille_gesture_1f_right_op">1-finger swipe right</string>
+    <string name="braille_gesture_1f_right_desc">Space / Convert</string>
+    <string name="braille_gesture_1f_down_op">1-finger swipe down</string>
+    <string name="braille_gesture_1f_down_desc">Japanese (composing): Next / predictive candidate\nJapanese (Katakana idle) / English / Number: Toggle full/half-width</string>
+    <string name="braille_gesture_1f_up_op">1-finger swipe up</string>
+    <string name="braille_gesture_1f_up_desc">Japanese (idle): Toggle Hiragana / Katakana\nJapanese (pre-conversion): Convert to Katakana / (converting): Previous candidate\nEnglish: Cycle Caps / Caps Lock</string>
+    <string name="braille_gesture_1f_left_hold_op">1-finger swipe left and hold</string>
+    <string name="braille_gesture_1f_left_hold_desc">Delete all composing text / Delete to start of line</string>
+    <string name="braille_gesture_1f_right_hold_op">1-finger swipe right and hold</string>
+    <string name="braille_gesture_1f_right_hold_desc">Delete to end of line</string>
+
+    <string name="braille_gesture_section_two_finger">Two-finger gestures</string>
+    <string name="braille_gesture_2f_left_op">2-finger swipe left</string>
+    <string name="braille_gesture_2f_left_desc">Close keyboard</string>
+    <string name="braille_gesture_2f_right_op">2-finger swipe right</string>
+    <string name="braille_gesture_2f_right_desc">Enter (Confirm / New line)</string>
+    <string name="braille_gesture_2f_down_op">2-finger swipe down</string>
+    <string name="braille_gesture_2f_down_desc">Switch input mode (Japanese / English / Number)</string>
+    <string name="braille_gesture_2f_up_op">2-finger swipe up</string>
+    <string name="braille_gesture_2f_up_desc">Show / hide symbol keyboard</string>
+    <string name="braille_gesture_2f_long_press_op">2-finger long press</string>
+    <string name="braille_gesture_2f_long_press_desc">Start voice input</string>
+    <string name="braille_gesture_2f_left_hold_op">2-finger swipe left and hold</string>
+    <string name="braille_gesture_2f_left_hold_desc">Select all</string>
+    <string name="braille_gesture_2f_right_hold_op">2-finger swipe right and hold</string>
+    <string name="braille_gesture_2f_right_hold_desc">Paste</string>
+    <string name="braille_gesture_2f_up_hold_op">2-finger swipe up and hold</string>
+    <string name="braille_gesture_2f_up_hold_desc">Cut</string>
+    <string name="braille_gesture_2f_down_hold_op">2-finger swipe down and hold</string>
+    <string name="braille_gesture_2f_down_hold_desc">Copy</string>
+
+    <string name="braille_gesture_section_hold_and_swipe">1-finger hold + another finger</string>
+    <string name="braille_gesture_hold_1f_left_op">1-finger hold + 1-finger swipe left</string>
+    <string name="braille_gesture_hold_1f_left_desc">Move cursor left (or previous candidate while converting)</string>
+    <string name="braille_gesture_hold_1f_right_op">1-finger hold + 1-finger swipe right</string>
+    <string name="braille_gesture_hold_1f_right_desc">Move cursor right (or next candidate while converting)</string>
+    <string name="braille_gesture_hold_1f_up_op">1-finger hold + 1-finger swipe up</string>
+    <string name="braille_gesture_hold_1f_up_desc">Move cursor up one line</string>
+    <string name="braille_gesture_hold_1f_down_op">1-finger hold + 1-finger swipe down</string>
+    <string name="braille_gesture_hold_1f_down_desc">Move cursor down one line</string>
+    <string name="braille_gesture_hold_1f_left_hold_op">1-finger hold + 1-finger swipe left and hold</string>
+    <string name="braille_gesture_hold_1f_left_hold_desc">Move cursor to start of line</string>
+    <string name="braille_gesture_hold_1f_right_hold_op">1-finger hold + 1-finger swipe right and hold</string>
+    <string name="braille_gesture_hold_1f_right_hold_desc">Move cursor to end of line</string>
+    <string name="braille_gesture_hold_1f_up_hold_op">1-finger hold + 1-finger swipe up and hold</string>
+    <string name="braille_gesture_hold_1f_up_hold_desc">Move cursor to start of text</string>
+    <string name="braille_gesture_hold_1f_down_hold_op">1-finger hold + 1-finger swipe down and hold</string>
+    <string name="braille_gesture_hold_1f_down_hold_desc">Move cursor to end of text</string>
+    <string name="braille_gesture_hold_then_hold_op">1-finger hold + hold another finger</string>
+    <string name="braille_gesture_hold_then_hold_desc">Toggle text selection mode On / Off</string>
+    <string name="braille_gesture_hold_2f_left_op">1-finger hold + 2-finger swipe left</string>
+    <string name="braille_gesture_hold_2f_left_desc">Select all</string>
+    <string name="braille_gesture_hold_2f_right_op">1-finger hold + 2-finger swipe right</string>
+    <string name="braille_gesture_hold_2f_right_desc">Paste</string>
+    <string name="braille_gesture_hold_2f_up_op">1-finger hold + 2-finger swipe up</string>
+    <string name="braille_gesture_hold_2f_up_desc">Cut</string>
+    <string name="braille_gesture_hold_2f_down_op">1-finger hold + 2-finger swipe down</string>
+    <string name="braille_gesture_hold_2f_down_desc">Copy</string>
+
+    <string name="braille_gesture_section_three_finger">Three-finger gestures (Read aloud)</string>
+    <string name="braille_gesture_3f_long_press_op">3-finger long press</string>
+    <string name="braille_gesture_3f_long_press_desc">Read composing text / current line</string>
+    <string name="braille_gesture_3f_left_op">3-finger swipe left</string>
+    <string name="braille_gesture_3f_left_desc">Detailed reading of composing text / current line</string>
+    <string name="braille_gesture_3f_up_op">3-finger swipe up</string>
+    <string name="braille_gesture_3f_up_desc">Read entire text</string>
+    <string name="braille_gesture_3f_right_op">3-finger swipe right</string>
+    <string name="braille_gesture_3f_right_desc">Read from cursor to end</string>
+    <string name="braille_gesture_3f_down_op">3-finger swipe down</string>
+    <string name="braille_gesture_3f_down_desc">Read cursor position</string>
+
+    <string name="braille_gesture_section_four_finger">Four-finger gestures</string>
+    <string name="braille_gesture_4f_long_press_op">4-finger long press</string>
+    <string name="braille_gesture_4f_long_press_desc">Calibrate braille key positions to match your four fingers</string>
+    <string name="braille_gesture_4f_up_op">4-finger swipe up</string>
+    <string name="braille_gesture_4f_up_desc">Show gesture list</string>
 </resources>

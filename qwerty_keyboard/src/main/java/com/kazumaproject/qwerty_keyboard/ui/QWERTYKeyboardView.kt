@@ -199,6 +199,12 @@ class QWERTYKeyboardView @JvmOverloads constructor(
 
     private var qwertyKeyListener: QWERTYKeyListener? = null
     private var onDeleteLeftFlickListener: (() -> Unit)? = null
+    private var onShowGestureListListener: (() -> Unit)? = null
+    var isGestureEnabled: Boolean = false
+    private val fourFingerStartPositions = mutableMapOf<Int, Pair<Float, Float>>()
+    private var isFourFingerGestureActive: Boolean = false
+    private var isFourFingerGestureTriggered: Boolean = false
+    private val fourFingerSwipeThresholdPx: Float = 40f * context.resources.displayMetrics.density
 
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
@@ -945,6 +951,96 @@ class QWERTYKeyboardView @JvmOverloads constructor(
 
     fun setOnDeleteLeftFlickListener(listener: (() -> Unit)?) {
         this.onDeleteLeftFlickListener = listener
+    }
+
+    fun setOnShowGestureListListener(listener: (() -> Unit)?) {
+        this.onShowGestureListListener = listener
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (isGestureEnabled) {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    fourFingerStartPositions.clear()
+                    isFourFingerGestureActive = false
+                    isFourFingerGestureTriggered = false
+                    fourFingerStartPositions[ev.getPointerId(0)] = Pair(ev.getX(0), ev.getY(0))
+                }
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    val idx = ev.actionIndex
+                    fourFingerStartPositions[ev.getPointerId(idx)] = Pair(ev.getX(idx), ev.getY(idx))
+                    if (ev.pointerCount >= 4 && !isFourFingerGestureActive) {
+                        isFourFingerGestureActive = true
+                        isFourFingerGestureTriggered = false
+                        parent?.requestDisallowInterceptTouchEvent(true)
+                        val cancelEvent = MotionEvent.obtain(ev).apply {
+                            action = MotionEvent.ACTION_CANCEL
+                        }
+                        super.dispatchTouchEvent(cancelEvent)
+                        cancelEvent.recycle()
+                        return true
+                    }
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (isFourFingerGestureActive) {
+                        if (!isFourFingerGestureTriggered) {
+                            var swipedUpCount = 0
+                            for (i in 0 until ev.pointerCount) {
+                                val start = fourFingerStartPositions[ev.getPointerId(i)] ?: continue
+                                val dx = ev.getX(i) - start.first
+                                val dy = ev.getY(i) - start.second
+                                if (dy < -fourFingerSwipeThresholdPx && abs(dy) > abs(dx)) {
+                                    swipedUpCount++
+                                }
+                            }
+                            if (swipedUpCount >= 2) {
+                                isFourFingerGestureTriggered = true
+                                onShowGestureListListener?.invoke()
+                            }
+                        }
+                        return true
+                    }
+                }
+                MotionEvent.ACTION_POINTER_UP -> {
+                    if (isFourFingerGestureActive) {
+                        if (!isFourFingerGestureTriggered) {
+                            val idx = ev.actionIndex
+                            val start = fourFingerStartPositions[ev.getPointerId(idx)]
+                            if (start != null) {
+                                val dx = ev.getX(idx) - start.first
+                                val dy = ev.getY(idx) - start.second
+                                if (dy < -fourFingerSwipeThresholdPx && abs(dy) > abs(dx)) {
+                                    isFourFingerGestureTriggered = true
+                                    onShowGestureListListener?.invoke()
+                                }
+                            }
+                        }
+                        return true
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (isFourFingerGestureActive) {
+                        if (ev.actionMasked == MotionEvent.ACTION_UP && !isFourFingerGestureTriggered) {
+                            val start = fourFingerStartPositions[ev.getPointerId(0)]
+                            if (start != null) {
+                                val dx = ev.getX(0) - start.first
+                                val dy = ev.getY(0) - start.second
+                                if (dy < -fourFingerSwipeThresholdPx && abs(dy) > abs(dx)) {
+                                    isFourFingerGestureTriggered = true
+                                    onShowGestureListListener?.invoke()
+                                }
+                            }
+                        }
+                        fourFingerStartPositions.clear()
+                        isFourFingerGestureActive = false
+                        isFourFingerGestureTriggered = false
+                        return true
+                    }
+                    fourFingerStartPositions.clear()
+                }
+            }
+        }
+        return super.dispatchTouchEvent(ev)
     }
 
     fun setRomajiMode(state: Boolean) {

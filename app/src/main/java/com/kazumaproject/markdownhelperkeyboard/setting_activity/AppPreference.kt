@@ -3,6 +3,7 @@ package com.kazumaproject.markdownhelperkeyboard.setting_activity
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Color
+import android.os.Build
 import androidx.core.graphics.toColorInt
 import androidx.preference.PreferenceManager
 import com.google.gson.Gson
@@ -324,6 +325,12 @@ object AppPreference {
     private val TYPO_CORRECTION_EN_QWERTY =
         Pair("enable_typo_correction_qwerty_english_keyboard_preference", false)
 
+    private val TENKEY_USE_GESTURE_PREFERENCE =
+        Pair("tenkey_use_gesture_preference", false)
+
+    private val QWERTY_USE_GESTURE_PREFERENCE =
+        Pair("qwerty_use_gesture_preference", false)
+
     fun init(context: Context) {
         preferences = PreferenceManager.getDefaultSharedPreferences(context)
     }
@@ -484,8 +491,10 @@ object AppPreference {
             val json = preferences.getString(KEYBOARD_ORDER.first, KEYBOARD_ORDER.second)
             val type = object : TypeToken<List<KeyboardType>>() {}.type
             val list: List<KeyboardType> = gson.fromJson(json, type) ?: emptyList()
+            val isAndroid11OrHigher = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
             val filtered = list.filter {
                 it != KeyboardType.CUSTOM &&
+                        (isAndroid11OrHigher || it != KeyboardType.BRAILLE) &&
                         (BuildConfig.DEBUG || (it != KeyboardType.TABLET_KANA && it != KeyboardType.AYAME_TABLET_KANA && it != KeyboardType.BRAILLE && it != KeyboardType.TENKEY_BETA))
             }
             cachedKeyboardOrder = filtered
@@ -1580,6 +1589,24 @@ object AppPreference {
         )
         set(value) = preferences.edit {
             it.putBoolean(VOLUME_KEY_CURSOR_MOVE_ANNOUNCE.first, value ?: false)
+        }
+
+    var tenkey_use_gesture_preference: Boolean
+        get() = preferences.getBoolean(
+            TENKEY_USE_GESTURE_PREFERENCE.first,
+            TENKEY_USE_GESTURE_PREFERENCE.second
+        )
+        set(value) = preferences.edit {
+            it.putBoolean(TENKEY_USE_GESTURE_PREFERENCE.first, value)
+        }
+
+    var qwerty_use_gesture_preference: Boolean
+        get() = preferences.getBoolean(
+            QWERTY_USE_GESTURE_PREFERENCE.first,
+            QWERTY_USE_GESTURE_PREFERENCE.second
+        )
+        set(value) = preferences.edit {
+            it.putBoolean(QWERTY_USE_GESTURE_PREFERENCE.first, value)
         }
 
 }

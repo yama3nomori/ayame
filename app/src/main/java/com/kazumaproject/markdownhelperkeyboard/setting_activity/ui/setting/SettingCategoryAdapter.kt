@@ -16,6 +16,8 @@ data class SettingCategory(
     val titleRes: Int,
     val summaryRes: Int,
     val actionId: Int,
+    val isEnabled: Boolean = true,
+    val disabledNoteRes: Int? = null,
 )
 
 class SettingCategoryAdapter(
@@ -37,11 +39,25 @@ class SettingCategoryAdapter(
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         val category = categories[position]
+        val context = holder.itemView.context
         holder.icon.setImageResource(category.iconRes)
         holder.title.setText(category.titleRes)
-        holder.summary.setText(category.summaryRes)
-        holder.itemView.setOnClickListener {
-            onItemClick(category)
+        val summaryText = if (!category.isEnabled && category.disabledNoteRes != null) {
+            "${context.getString(category.summaryRes)}\n${context.getString(category.disabledNoteRes)}"
+        } else {
+            context.getString(category.summaryRes)
+        }
+        holder.summary.text = summaryText
+
+        holder.itemView.isEnabled = category.isEnabled
+        holder.itemView.isClickable = category.isEnabled
+        holder.itemView.alpha = if (category.isEnabled) 1.0f else 0.5f
+        if (category.isEnabled) {
+            holder.itemView.setOnClickListener {
+                onItemClick(category)
+            }
+        } else {
+            holder.itemView.setOnClickListener(null)
         }
     }
 

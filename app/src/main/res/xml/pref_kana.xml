@@ -18,6 +18,16 @@
             android:title="@string/tenkey_keymap_guide_title"
             app:defaultValue="false"
             app:summary="@string/tenkey_keymap_guide_summary" />
+        <SwitchPreferenceCompat
+            android:key="tenkey_use_gesture_preference"
+            android:title="@string/tenkey_use_gesture_preference_title"
+            app:defaultValue="false"
+            app:summary="@string/tenkey_use_gesture_preference_summary" />
+        <Preference
+            android:key="tenkey_gesture_list_preference"
+            android:title="@string/braille_gesture_list_title"
+            app:isPreferenceVisible="false"
+            app:summary="@string/tenkey_gesture_list_summary" />
     </PreferenceCategory>
 
 </PreferenceScreen>
