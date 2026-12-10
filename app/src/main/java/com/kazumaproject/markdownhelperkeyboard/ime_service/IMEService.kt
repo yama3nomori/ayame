@@ -618,7 +618,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
     private var qwertySwitchNumberKeyWithoutNumberPreference: Boolean? = false
     private var volumeKeyCursorMovePreference: Boolean? = false
     private var volumeKeyCursorMoveAnnouncePreference: Boolean? = false
-    private val isVolumeKeyCursorMoving = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val pendingCursorMoveCount = java.util.concurrent.atomic.AtomicInteger(0)
     private var lastVolumeKeyCursorMoveTime = 0L
     private var isIMEWindowShown = false
 
@@ -2042,6 +2042,8 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         com.kazumaproject.markdownhelperkeyboard.braille.BraillePassthroughAccessibilityService.clearPassthroughRegion()
         mainLayoutBinding?.accessibilityAnnouncementView?.text = ""
         floatingKeyboardBinding?.accessibilityAnnouncementView?.text = ""
+        pendingCursorMoveCount.set(0)
+        cancelPendingCursorAnnouncement()
         stopSilentAudio()
         abandonVolumeControlFocus()
         mediaSession?.isActive = false
@@ -2060,6 +2062,8 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
             announceRunnable?.let { view.removeCallbacks(it) }
             announceInterruptRunnable?.let { view.removeCallbacks(it) }
         }
+        pendingCursorMoveCount.set(0)
+        cancelPendingCursorAnnouncement()
 
         val recyclerView = if (isKeyboardFloatingMode == true) floatingKeyboardBinding?.suggestionRecyclerView else mainLayoutBinding?.suggestionRecyclerView
         recyclerView?.let { rv ->
@@ -2107,6 +2111,8 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
             announceRunnable?.let { view.removeCallbacks(it) }
             announceInterruptRunnable?.let { view.removeCallbacks(it) }
         }
+        pendingCursorMoveCount.set(0)
+        cancelPendingCursorAnnouncement()
 
         val recyclerView = if (isKeyboardFloatingMode == true) floatingKeyboardBinding?.suggestionRecyclerView else mainLayoutBinding?.suggestionRecyclerView
         recyclerView?.let { rv ->
@@ -2875,8 +2881,9 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         super.onUpdateSelection(
             oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd
         )
-        // Skip if composing text is active
+        // Skip if composing text is active (except pending cursor move announcement e.g. volume key)
         if (candidatesStart != -1 || candidatesEnd != -1) {
+            handleCursorMoveAnnouncement(oldSelStart, oldSelEnd, newSelStart, newSelEnd)
             return
         }
 
@@ -2962,47 +2969,87 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
             }
         }
 
+        handleCursorMoveAnnouncement(oldSelStart, oldSelEnd, newSelStart, newSelEnd)
+    }
+
+    private fun recordPendingCursorMove() {
         val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastVolumeKeyCursorMoveTime >= 500L) {
+            pendingCursorMoveCount.set(1)
+        } else {
+            pendingCursorMoveCount.incrementAndGet()
+        }
+        lastVolumeKeyCursorMoveTime = now
+    }
+
+    private fun handleCursorMoveAnnouncement(
+        oldSelStart: Int,
+        oldSelEnd: Int,
+        newSelStart: Int,
+        newSelEnd: Int
+    ) {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastVolumeKeyCursorMoveTime >= 500L) {
+            pendingCursorMoveCount.set(0)
+            return
+        }
+        if (pendingCursorMoveCount.get() <= 0) {
+            return
+        }
+        // 選択位置が変わっていない中間通知などではカウントを消費しない
+        if (newSelStart != newSelEnd || oldSelStart == newSelStart) {
+            return
+        }
+
+        pendingCursorMoveCount.updateAndGet { if (it > 0) it - 1 else 0 }
+
         val isCursorAnnounceEnabled = (volumeKeyCursorMoveAnnouncePreference == true) || isTalkBackActive()
-        if (isCursorAnnounceEnabled &&
-            isVolumeKeyCursorMoving.getAndSet(false) &&
-            (now - lastVolumeKeyCursorMoveTime < 500)
-        ) {
-            if (newSelStart == newSelEnd && oldSelStart != newSelStart) {
-                val ic = currentInputConnection
-                if (ic != null) {
-                    val (textToAnnounce, textBefore) = if (newSelStart > oldSelStart) {
-                        val beforeCursor = ic.getTextBeforeCursor(10, 0)?.toString() ?: ""
-                        if (beforeCursor.isNotEmpty()) {
-                            val charText = if (beforeCursor.length >= 2 && Character.isSurrogatePair(beforeCursor[beforeCursor.length - 2], beforeCursor[beforeCursor.length - 1])) {
-                                beforeCursor.substring(beforeCursor.length - 2)
-                            } else {
-                                beforeCursor.takeLast(1)
-                            }
-                            Pair(charText, beforeCursor.dropLast(charText.length))
-                        } else Pair(null, null)
-                    } else {
-                        val afterCursor = ic.getTextAfterCursor(2, 0)?.toString() ?: ""
-                        val beforeCursor = ic.getTextBeforeCursor(10, 0)?.toString() ?: ""
-                        if (afterCursor.isNotEmpty()) {
-                            val charText = if (afterCursor.length >= 2 && Character.isSurrogatePair(afterCursor[0], afterCursor[1])) {
-                                afterCursor.substring(0, 2)
-                            } else {
-                                afterCursor.take(1)
-                            }
-                            Pair(charText, beforeCursor)
-                        } else Pair(null, null)
-                    }
-                    if (!textToAnnounce.isNullOrEmpty()) {
-                        announceCursorDetailedReading(textToAnnounce, textBefore)
-                    }
+        if (!isCursorAnnounceEnabled) {
+            return
+        }
+
+        val ic = currentInputConnection ?: return
+        val (textToAnnounce, textBefore) = if (newSelStart > oldSelStart) {
+            val beforeCursor = ic.getTextBeforeCursor(10, 0)?.toString() ?: ""
+            if (beforeCursor.isNotEmpty()) {
+                val charText = if (beforeCursor.length >= 2 && Character.isSurrogatePair(beforeCursor[beforeCursor.length - 2], beforeCursor[beforeCursor.length - 1])) {
+                    beforeCursor.substring(beforeCursor.length - 2)
+                } else {
+                    beforeCursor.takeLast(1)
                 }
-            }
+                Pair(charText, beforeCursor.dropLast(charText.length))
+            } else Pair(null, null)
+        } else {
+            val afterCursor = ic.getTextAfterCursor(2, 0)?.toString() ?: ""
+            val beforeCursor = ic.getTextBeforeCursor(10, 0)?.toString() ?: ""
+            if (afterCursor.isNotEmpty()) {
+                val charText = if (afterCursor.length >= 2 && Character.isSurrogatePair(afterCursor[0], afterCursor[1])) {
+                    afterCursor.substring(0, 2)
+                } else {
+                    afterCursor.take(1)
+                }
+                Pair(charText, beforeCursor)
+            } else Pair(null, null)
+        }
+        if (!textToAnnounce.isNullOrEmpty()) {
+            announceCursorDetailedReading(textToAnnounce, textBefore)
         }
     }
 
+    private var cursorAnnounceHandler: android.os.Handler? = null
+    private var cursorInterruptRunnable: Runnable? = null
+    private var cursorAnnounceRunnable: Runnable? = null
+
+    private fun cancelPendingCursorAnnouncement() {
+        val handler = cursorAnnounceHandler
+        cursorInterruptRunnable?.let { handler?.removeCallbacks(it) }
+        cursorAnnounceRunnable?.let { handler?.removeCallbacks(it) }
+        cursorInterruptRunnable = null
+        cursorAnnounceRunnable = null
+    }
+
     private fun announceCursorDetailedReading(text: String, textBefore: String? = null) {
-        if (text.isEmpty()) return
+        if (text.isEmpty() || isSuggestionConfirming) return
         val repo = if (::tamachiRepository.isInitialized) tamachiRepository else null
         val detailedText = com.kazumaproject.markdownhelperkeyboard.utils.DetailedReadingUtils.getCursorDetailedReading(
             text = text,
@@ -3011,8 +3058,60 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
             textBefore = textBefore
         )
         if (detailedText.isNotEmpty()) {
-            announceTextForce(detailedText, allowSameText = true)
+            announceCursorText(detailedText)
         }
+    }
+
+    private fun announceCursorText(text: String) {
+        if (text.isEmpty() || isSuggestionConfirming) return
+        val am = getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager ?: return
+        if (!am.isEnabled) return
+
+        val targetView = if (isKeyboardFloatingMode == true) {
+            floatingKeyboardBinding?.root
+        } else {
+            mainLayoutBinding?.root
+        }
+        val handler = targetView?.handler ?: android.os.Handler(android.os.Looper.getMainLooper())
+
+        // 以前の未実行のカーソル読み上げ・割り込みをキャンセル（デバウンス）
+        cancelPendingCursorAnnouncement()
+        cursorAnnounceHandler = handler
+
+        // LiveRegion の 100ms スロットリングや interrupt() 直後の自己キャンセルを避けるため、
+        // エディタの選択変更イベント直後に割り込みを入れ、40ms 後に TYPE_ANNOUNCEMENT を直接送信する
+        val interruptDelay = 25L
+        val announceDelay = 65L
+
+        val interruptRunnable = Runnable {
+            try {
+                am.interrupt()
+            } catch (e: Exception) {
+                Timber.e(e, "Failed to interrupt TalkBack for cursor move")
+            }
+        }
+        val runnable = Runnable {
+            try {
+                val event = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_ANNOUNCEMENT)
+                event.text.add(text)
+                event.packageName = packageName
+                event.className = javaClass.name
+                event.isEnabled = true
+
+                if (targetView != null && targetView.isAttachedToWindow) {
+                    targetView.sendAccessibilityEventUnchecked(event)
+                } else {
+                    am.sendAccessibilityEvent(event)
+                }
+            } catch (e: Exception) {
+                Timber.e(e, "Failed to send cursor accessibility announcement")
+            }
+        }
+
+        cursorInterruptRunnable = interruptRunnable
+        cursorAnnounceRunnable = runnable
+        handler.postDelayed(interruptRunnable, interruptDelay)
+        handler.postDelayed(runnable, announceDelay)
     }
 
     private var lastInterruptTime = 0L
@@ -3227,8 +3326,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         }
         if (!hasTextBeforeCursor()) return
         interruptTalkBack()
-        lastVolumeKeyCursorMoveTime = android.os.SystemClock.uptimeMillis()
-        isVolumeKeyCursorMoving.set(true)
+        recordPendingCursorMove()
         sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_LEFT)
     }
 
@@ -3239,8 +3337,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         }
         if (!hasTextAfterCursor()) return
         interruptTalkBack()
-        lastVolumeKeyCursorMoveTime = android.os.SystemClock.uptimeMillis()
-        isVolumeKeyCursorMoving.set(true)
+        recordPendingCursorMove()
         sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_RIGHT)
     }
 
@@ -15108,6 +15205,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
             val dropString = stringInTail.get().first()
             stringInTail.set(stringInTail.get().drop(1))
             _inputString.update { dropString.toString() }
+            announceCursorDetailedReading(dropString.toString(), "")
         }
     }
 
@@ -15151,6 +15249,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
             val dropString = stringInTail.get().first()
             stringInTail.set(stringInTail.get().drop(1))
             _inputString.update { dropString.toString() }
+            announceCursorDetailedReading(dropString.toString(), "")
         }
     }
 
