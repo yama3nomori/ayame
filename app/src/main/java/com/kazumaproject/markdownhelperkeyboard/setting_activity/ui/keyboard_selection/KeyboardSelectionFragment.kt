@@ -264,7 +264,7 @@ class KeyboardSelectionFragment : Fragment() {
         val allKeyboardTypes = KeyboardType.entries.filter {
             it != KeyboardType.CUSTOM &&
                     (isAndroid11OrHigher || it != KeyboardType.BRAILLE) &&
-                    (com.kazumaproject.markdownhelperkeyboard.BuildConfig.DEBUG || (it != KeyboardType.TABLET_KANA && it != KeyboardType.AYAME_TABLET_KANA && it != KeyboardType.BRAILLE && it != KeyboardType.TENKEY_BETA))
+                    (com.kazumaproject.markdownhelperkeyboard.BuildConfig.DEBUG || (it != KeyboardType.TABLET_KANA && it != KeyboardType.AYAME_TABLET_KANA && it != KeyboardType.BRAILLE && it != KeyboardType.TENKEY_BETA && it != KeyboardType.QWERTY_BETA && it != KeyboardType.ROMAJI_BETA))
         }.toTypedArray()
         val currentKeyboards = viewModel.uiState.value.keyboards
         val availableKeyboards = allKeyboardTypes.filter { it !in currentKeyboards }
@@ -368,5 +368,7 @@ fun getKeyboardDisplayName(keyboardType: KeyboardType): String {
         KeyboardType.AYAME_TABLET_KANA -> "アヤメタブレット用かなレイアウト"
         KeyboardType.BRAILLE -> "点字キーボード(開発中)"
         KeyboardType.TENKEY_BETA -> "テンキーベータ"
+        KeyboardType.QWERTY_BETA -> "英語ベータ"
+        KeyboardType.ROMAJI_BETA -> "ローマ字ベータ"
     }
 }

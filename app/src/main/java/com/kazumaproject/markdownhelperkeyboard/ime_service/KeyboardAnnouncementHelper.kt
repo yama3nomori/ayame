@@ -40,9 +40,11 @@ object KeyboardAnnouncementHelper {
             }
             KeyboardType.ROMAJI -> "ローマ字入力 $kanaMode"
             KeyboardType.AYAME_ROMAJI -> "アヤメローマ字入力 $kanaMode"
+            KeyboardType.ROMAJI_BETA -> "ローマ字ベータ $kanaMode"
 
             KeyboardType.QWERTY -> if (isQwertyCapsLock) "英語 キャプスロック" else "英語"
             KeyboardType.AYAME_QWERTY -> if (isQwertyCapsLock) "アヤメ英語 キャプスロック" else "アヤメ英語"
+            KeyboardType.QWERTY_BETA -> if (isQwertyCapsLock) "英語ベータ キャプスロック" else "英語ベータ"
 
             KeyboardType.CUSTOM -> "カスタム"
             KeyboardType.NUMERIC -> "数字専用キーボード"

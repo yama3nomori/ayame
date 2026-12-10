@@ -18,6 +18,7 @@ class BraillePassthroughAccessibilityService : AccessibilityService() {
     companion object {
         const val OWNER_BRAILLE = "braille"
         const val OWNER_TENKEY_BETA = "tenkey_beta"
+        const val OWNER_QWERTY_BETA = "qwerty_beta"
 
         @Volatile
         private var instance: BraillePassthroughAccessibilityService? = null

@@ -10,6 +10,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
+import android.os.Build
 import android.os.SystemClock
 import android.text.Spannable
 import android.text.SpannableString
@@ -233,6 +234,261 @@ class QWERTYKeyboardView @JvmOverloads constructor(
             setupAccessibilityDelegates(this)
         }
 
+    interface OnPassthroughHoldSwipeListener {
+        fun onCursorLeft()
+        fun onCursorRight()
+        fun onCursorUp()
+        fun onCursorDown()
+        fun onCursorStartOfLine()
+        fun onCursorEndOfLine()
+        fun onCursorStartOfText()
+        fun onCursorEndOfText()
+        fun onToggleSelectMode()
+        fun onSelectAll()
+        fun onCut()
+        fun onCopy()
+        fun onPaste()
+        fun onShowGestureList()
+    }
+
+    private data class PassthroughSecondaryPointer(
+        val pointerId: Int,
+        val startX: Float,
+        val startY: Float,
+        var lastX: Float,
+        var lastY: Float
+    )
+
+    var onPassthroughRegionChanged: ((Rect?) -> Unit)? = null
+    var isPassthroughServiceConnected: (() -> Boolean)? = null
+    var onUpperAreaExploreMove: ((screenX: Float, screenY: Float) -> Unit)? = null
+    var onUpperAreaExploreFinish: (() -> Unit)? = null
+    var onPassthroughHoldSwipeListener: OnPassthroughHoldSwipeListener? = null
+
+    private var passthroughActivePointerId: Int = MotionEvent.INVALID_POINTER_ID
+    private val passthroughSecondaryPointers = mutableMapOf<Int, PassthroughSecondaryPointer>()
+    private var maxSecondaryCountInBatch: Int = 0
+    private var anchorRefX: Float = 0f
+    private var anchorRefY: Float = 0f
+    private var hadAnchorBeforeSecondaryUp: Boolean = false
+    private var savedAnchorViewForSecondary: View? = null
+    private var pendingHoldSwipeHoldDir: Int = 0 // 0=なし, 1=左(行頭), 2=右(行末), 3=上(文頭), 4=下(文末)
+    private var holdSwipeHoldAnchorX: Float = 0f
+    private var holdSwipeHoldAnchorY: Float = 0f
+    private var isCurrentHoldSwipeHoldExecuted: Boolean = false
+    private var isHoldThenHoldExecuted: Boolean = false
+    private var isHoldTwoFingerSwipeExecuted: Boolean = false
+    private var isFourFingerSwipeExecuted: Boolean = false
+    private var isExploringUpperArea: Boolean = false
+    private var hasSplitTapInputOccurred: Boolean = false
+    private var isPassthroughDispatch: Boolean = false
+    private var passthroughOverrideScreenX: Float = 0f
+    private var passthroughOverrideScreenY: Float = 0f
+    private var passthroughDownTime: Long = 0L
+
+    private val holdSwipeThresholdPx: Float = 40f * context.resources.displayMetrics.density
+    private val holdSwipeHoldMoveSlopPx: Float = 12f * context.resources.displayMetrics.density
+    private val holdSwipeHoldTimeoutMs: Long = 400L
+
+    private var announceTextRunnable: Runnable? = null
+
+    private val holdThenHoldRunnable = Runnable {
+        if (passthroughActivePointerId != MotionEvent.INVALID_POINTER_ID &&
+            passthroughSecondaryPointers.size == 1 &&
+            !hadAnchorBeforeSecondaryUp &&
+            !isExploringUpperArea &&
+            !isCurrentHoldSwipeHoldExecuted &&
+            !isHoldThenHoldExecuted &&
+            !isHoldTwoFingerSwipeExecuted
+        ) {
+            val sec = passthroughSecondaryPointers.values.first()
+            val dx = sec.lastX - sec.startX
+            val dy = sec.lastY - sec.startY
+            if (abs(dx) <= holdSwipeThresholdPx && abs(dy) <= holdSwipeThresholdPx) {
+                isHoldThenHoldExecuted = true
+                hasSplitTapInputOccurred = true
+                resetDragVariables()
+                announceTextRunnable?.let { removeCallbacks(it) }
+                onPassthroughHoldSwipeListener?.onToggleSelectMode()
+            }
+        }
+    }
+
+    private val holdAndSwipeHoldRunnable = Runnable {
+        if (passthroughActivePointerId != MotionEvent.INVALID_POINTER_ID &&
+            passthroughSecondaryPointers.size == 1 &&
+            !hadAnchorBeforeSecondaryUp &&
+            !isExploringUpperArea &&
+            !isCurrentHoldSwipeHoldExecuted &&
+            !isHoldThenHoldExecuted &&
+            !isHoldTwoFingerSwipeExecuted
+        ) {
+            val sec = passthroughSecondaryPointers.values.first()
+            val dx = sec.lastX - sec.startX
+            val dy = sec.lastY - sec.startY
+            if (abs(dx) > holdSwipeThresholdPx || abs(dy) > holdSwipeThresholdPx) {
+                isCurrentHoldSwipeHoldExecuted = true
+                hasSplitTapInputOccurred = true
+                pendingHoldSwipeHoldDir = 0
+                resetDragVariables()
+                announceTextRunnable?.let { removeCallbacks(it) }
+                if (abs(dx) > abs(dy)) {
+                    if (dx < -holdSwipeThresholdPx) {
+                        onPassthroughHoldSwipeListener?.onCursorStartOfLine()
+                    } else if (dx > holdSwipeThresholdPx) {
+                        onPassthroughHoldSwipeListener?.onCursorEndOfLine()
+                    }
+                } else {
+                    if (dy < -holdSwipeThresholdPx) {
+                        onPassthroughHoldSwipeListener?.onCursorStartOfText()
+                    } else if (dy > holdSwipeThresholdPx) {
+                        onPassthroughHoldSwipeListener?.onCursorEndOfText()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun cancelHoldThenHold() {
+        removeCallbacks(holdThenHoldRunnable)
+    }
+
+    private fun cancelHoldAndSwipeHold() {
+        pendingHoldSwipeHoldDir = 0
+        removeCallbacks(holdAndSwipeHoldRunnable)
+    }
+
+    private fun performHoldSwipeCursor(dx: Float, dy: Float) {
+        hasSplitTapInputOccurred = true
+        resetDragVariables()
+        announceTextRunnable?.let { removeCallbacks(it) }
+        if (abs(dx) > abs(dy)) {
+            if (dx < -holdSwipeThresholdPx) {
+                onPassthroughHoldSwipeListener?.onCursorLeft()
+            } else if (dx > holdSwipeThresholdPx) {
+                onPassthroughHoldSwipeListener?.onCursorRight()
+            }
+        } else {
+            if (dy > holdSwipeThresholdPx) {
+                onPassthroughHoldSwipeListener?.onCursorDown()
+            } else if (dy < -holdSwipeThresholdPx) {
+                onPassthroughHoldSwipeListener?.onCursorUp()
+            }
+        }
+    }
+
+    private fun performHoldTwoFingerSwipe(dx: Float, dy: Float) {
+        hasSplitTapInputOccurred = true
+        resetDragVariables()
+        announceTextRunnable?.let { removeCallbacks(it) }
+        if (abs(dx) > abs(dy)) {
+            if (dx < -holdSwipeThresholdPx) {
+                onPassthroughHoldSwipeListener?.onSelectAll()
+            } else if (dx > holdSwipeThresholdPx) {
+                onPassthroughHoldSwipeListener?.onPaste()
+            }
+        } else {
+            if (dy < -holdSwipeThresholdPx) {
+                onPassthroughHoldSwipeListener?.onCut()
+            } else if (dy > holdSwipeThresholdPx) {
+                onPassthroughHoldSwipeListener?.onCopy()
+            }
+        }
+    }
+
+    private fun performSplitTapInput() {
+        if (isExploringUpperArea) return
+        val targetView = currentTargetView ?: return
+        val targetKey = qwertyButtonMap[targetView] ?: return
+        announceTextRunnable?.let { removeCallbacks(it) }
+        hasSplitTapInputOccurred = true
+        resetDragVariables()
+        performKeyInput(targetView, targetKey)
+    }
+
+    var isPassthroughMode: Boolean = false
+        set(value) {
+            val changed = field != value
+            field = value
+            if (changed) {
+                resetPassthroughExploreState()
+                updateSystemGestureExclusion()
+                setupAccessibilityDelegates(this)
+                if (value) {
+                    post { syncPassthroughRegion() }
+                } else {
+                    onPassthroughRegionChanged?.invoke(null)
+                }
+            } else if (value) {
+                post { syncPassthroughRegion() }
+            }
+        }
+
+    fun isPassthroughActive(): Boolean {
+        return isPassthroughMode &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+            (isPassthroughServiceConnected?.invoke() == true)
+    }
+
+    fun onPassthroughServiceStateChanged() {
+        if (!isPassthroughMode) return
+        setupAccessibilityDelegates(this)
+        syncPassthroughRegion()
+    }
+
+    fun syncPassthroughRegion() {
+        if (!isPassthroughMode) return
+        if (!isShown || visibility != View.VISIBLE || windowVisibility != View.VISIBLE || width <= 0 || height <= 0) {
+            onPassthroughRegionChanged?.invoke(null)
+            return
+        }
+        val loc = IntArray(2)
+        getLocationOnScreen(loc)
+        onPassthroughRegionChanged?.invoke(
+            Rect(loc[0], loc[1], loc[0] + width, loc[1] + height)
+        )
+    }
+
+    private fun updateSystemGestureExclusion() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            systemGestureExclusionRects = if (isPassthroughMode && width > 0 && height > 0) {
+                listOf(Rect(0, 0, width, height))
+            } else {
+                emptyList()
+            }
+        }
+    }
+
+    private fun resetPassthroughExploreState() {
+        cancelHoldAndSwipeHold()
+        cancelHoldThenHold()
+        announceTextRunnable?.let { removeCallbacks(it) }
+        if (isExploringUpperArea) {
+            onUpperAreaExploreFinish?.invoke()
+            isExploringUpperArea = false
+        }
+        passthroughActivePointerId = MotionEvent.INVALID_POINTER_ID
+        passthroughSecondaryPointers.clear()
+        maxSecondaryCountInBatch = 0
+        hadAnchorBeforeSecondaryUp = false
+        savedAnchorViewForSecondary = null
+        isCurrentHoldSwipeHoldExecuted = false
+        isHoldThenHoldExecuted = false
+        isHoldTwoFingerSwipeExecuted = false
+        isFourFingerSwipeExecuted = false
+        hasSplitTapInputOccurred = false
+        isPassthroughDispatch = false
+        velocityTracker?.recycle()
+        velocityTracker = null
+        resetDragVariables()
+        currentTargetView = null
+    }
+
+    private fun isAnySpecialKeyDragging(): Boolean {
+        return isDraggingRightCursor || isDraggingLeftCursor || isDraggingDeleteKey ||
+            isDraggingSpaceKey || isDraggingReadAloudKey
+    }
+
     var isInputComposing: Boolean = false
         set(value) {
             val changed = field != value
@@ -330,7 +586,26 @@ class QWERTYKeyboardView @JvmOverloads constructor(
     }
 
     private fun setupAccessibilityDelegates(view: View) {
+        val passthroughActive = isPassthroughActive()
+        if (view === this) {
+            if (passthroughActive) {
+                this.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                this.isFocusable = false
+                this.isClickable = false
+            } else {
+                this.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            }
+        }
         if (view is android.widget.Button || view is android.widget.ImageButton || view is QWERTYButton) {
+            if (passthroughActive) {
+                view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                view.isClickable = false
+                view.isFocusable = false
+                view.setOnClickListener(null)
+                androidx.core.view.ViewCompat.setAccessibilityDelegate(view, null)
+                return
+            }
+            view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
             val key = qwertyButtonMap[view]
             if (key != null) {
                 view.isClickable = true
@@ -599,6 +874,20 @@ class QWERTYKeyboardView @JvmOverloads constructor(
 
         if (key == QWERTYKey.QWERTYKeyShift) {
             handleShiftClick()
+            return
+        }
+
+        if (isPassthroughActive()) {
+            announceTextRunnable?.let { removeCallbacks(it) }
+            val text = (view as? TextView)?.text?.toString() ?: ""
+            val char = text.firstOrNull()
+            qwertyKeyListener?.onReleasedQWERTYKey(key, char, null)
+
+            if (capsLockState.shiftOn) {
+                capsLockState = CapsLockState(shiftOn = false, capsLockOn = false)
+                updateShiftKeyAppearance()
+                applyContentForMode(qwertyMode.value)
+            }
             return
         }
 
@@ -957,7 +1246,72 @@ class QWERTYKeyboardView @JvmOverloads constructor(
         this.onShowGestureListListener = listener
     }
 
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        if (changed) {
+            cachedKeyRects = null
+        }
+        updateSystemGestureExclusion()
+        if (isPassthroughMode) {
+            post { syncPassthroughRegion() }
+        }
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (isPassthroughMode) {
+            if (visibility == View.VISIBLE && isShown) {
+                post { syncPassthroughRegion() }
+            } else {
+                resetPassthroughExploreState()
+                onPassthroughRegionChanged?.invoke(null)
+            }
+        }
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (isPassthroughMode) {
+            if (visibility == View.VISIBLE && isShown) {
+                post { syncPassthroughRegion() }
+            } else {
+                resetPassthroughExploreState()
+                onPassthroughRegionChanged?.invoke(null)
+            }
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (isPassthroughMode) {
+            setupAccessibilityDelegates(this)
+            post { syncPassthroughRegion() }
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        if (isPassthroughMode) {
+            resetPassthroughExploreState()
+            onPassthroughRegionChanged?.invoke(null)
+        }
+        cancelHoldAndSwipeHold()
+        cancelHoldThenHold()
+        announceTextRunnable?.let { removeCallbacks(it) }
+        super.onDetachedFromWindow()
+    }
+
+    override fun onInterceptTouchEvent(event: MotionEvent?): Boolean {
+        if (isPassthroughActive() && accessibilityManager.isTouchExplorationEnabled) {
+            return true
+        }
+        return super.onInterceptTouchEvent(event)
+    }
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (isPassthroughActive() && accessibilityManager.isTouchExplorationEnabled) {
+            parent?.requestDisallowInterceptTouchEvent(true)
+            return super.dispatchTouchEvent(ev)
+        }
         if (isGestureEnabled) {
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
@@ -1102,13 +1456,306 @@ class QWERTYKeyboardView @JvmOverloads constructor(
         return super.onHoverEvent(event)
     }
 
+    private fun dispatchNormalizedPassthroughEvent(
+        sourceEvent: MotionEvent,
+        pointerIndex: Int,
+        normalizedAction: Int
+    ): Boolean {
+        val evX = sourceEvent.getX(pointerIndex)
+        val evY = sourceEvent.getY(pointerIndex)
+        val loc = IntArray(2)
+        getLocationOnScreen(loc)
+        passthroughOverrideScreenX = evX + loc[0]
+        passthroughOverrideScreenY = evY + loc[1]
+
+        val downTime = if (normalizedAction == MotionEvent.ACTION_DOWN) {
+            passthroughDownTime = sourceEvent.eventTime
+            sourceEvent.eventTime
+        } else {
+            if (passthroughDownTime > 0L) passthroughDownTime else sourceEvent.downTime
+        }
+        val syntheticEvent = MotionEvent.obtain(
+            downTime,
+            sourceEvent.eventTime,
+            normalizedAction,
+            evX,
+            evY,
+            sourceEvent.metaState
+        )
+        isPassthroughDispatch = true
+        val result = try {
+            onTouchEvent(syntheticEvent)
+        } finally {
+            isPassthroughDispatch = false
+            syntheticEvent.recycle()
+        }
+        return result
+    }
+
+    private fun handlePassthroughTouchEvent(event: MotionEvent): Boolean {
+        val actionMasked = event.actionMasked
+        if (actionMasked == MotionEvent.ACTION_CANCEL) {
+            resetPassthroughExploreState()
+            return true
+        }
+
+        when (actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                cancelHoldAndSwipeHold()
+                cancelHoldThenHold()
+                passthroughActivePointerId = event.getPointerId(0)
+                passthroughSecondaryPointers.clear()
+                maxSecondaryCountInBatch = 0
+                hadAnchorBeforeSecondaryUp = false
+                savedAnchorViewForSecondary = null
+                isCurrentHoldSwipeHoldExecuted = false
+                isHoldThenHoldExecuted = false
+                isHoldTwoFingerSwipeExecuted = false
+                isFourFingerSwipeExecuted = false
+                hasSplitTapInputOccurred = false
+                isExploringUpperArea = false
+                return dispatchNormalizedPassthroughEvent(event, 0, MotionEvent.ACTION_DOWN)
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                cancelHoldAndSwipeHold()
+                cancelHoldThenHold()
+                if (passthroughActivePointerId != MotionEvent.INVALID_POINTER_ID && !isExploringUpperArea) {
+                    val secIdx = event.actionIndex
+                    val secId = event.getPointerId(secIdx)
+                    val sx = event.getX(secIdx)
+                    val sy = event.getY(secIdx)
+                    val isNewBatch = passthroughSecondaryPointers.isEmpty()
+                    if (isNewBatch) {
+                        isCurrentHoldSwipeHoldExecuted = false
+                        isHoldThenHoldExecuted = false
+                        isHoldTwoFingerSwipeExecuted = false
+                        isFourFingerSwipeExecuted = false
+                        maxSecondaryCountInBatch = 0
+                        val activeIdx = event.findPointerIndex(passthroughActivePointerId)
+                        if (activeIdx >= 0) {
+                            anchorRefX = event.getX(activeIdx)
+                            anchorRefY = event.getY(activeIdx)
+                        }
+                    }
+                    passthroughSecondaryPointers[secId] = PassthroughSecondaryPointer(
+                        pointerId = secId,
+                        startX = sx,
+                        startY = sy,
+                        lastX = sx,
+                        lastY = sy
+                    )
+                    if (passthroughSecondaryPointers.size > maxSecondaryCountInBatch) {
+                        maxSecondaryCountInBatch = passthroughSecondaryPointers.size
+                    }
+                    if (passthroughSecondaryPointers.size == 1 &&
+                        !isCurrentHoldSwipeHoldExecuted &&
+                        !isHoldThenHoldExecuted &&
+                        !isHoldTwoFingerSwipeExecuted
+                    ) {
+                        postDelayed(holdThenHoldRunnable, holdSwipeHoldTimeoutMs)
+                    }
+                }
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (passthroughSecondaryPointers.isNotEmpty()) {
+                    for (i in 0 until event.pointerCount) {
+                        val pid = event.getPointerId(i)
+                        val sec = passthroughSecondaryPointers[pid]
+                        if (sec != null) {
+                            sec.lastX = event.getX(i)
+                            sec.lastY = event.getY(i)
+                        }
+                    }
+                    if (passthroughSecondaryPointers.size == 1 && !hadAnchorBeforeSecondaryUp && !isExploringUpperArea) {
+                        val sec = passthroughSecondaryPointers.values.first()
+                        val sDx = sec.lastX - sec.startX
+                        val sDy = sec.lastY - sec.startY
+                        val activeIdx = event.findPointerIndex(passthroughActivePointerId)
+                        val anchorMoved = if (activeIdx >= 0) {
+                            abs(event.getX(activeIdx) - anchorRefX) > holdSwipeThresholdPx ||
+                                abs(event.getY(activeIdx) - anchorRefY) > holdSwipeThresholdPx
+                        } else {
+                            false
+                        }
+                        if (abs(sDx) > holdSwipeThresholdPx || abs(sDy) > holdSwipeThresholdPx || anchorMoved) {
+                            cancelHoldThenHold()
+                        }
+                        val dir = if (abs(sDx) > abs(sDy)) {
+                            if (sDx < -holdSwipeThresholdPx) 1 else if (sDx > holdSwipeThresholdPx) 2 else 0
+                        } else {
+                            if (sDy < -holdSwipeThresholdPx) 3 else if (sDy > holdSwipeThresholdPx) 4 else 0
+                        }
+                        if (dir != 0 && !anchorMoved) {
+                            if (!isCurrentHoldSwipeHoldExecuted && !isHoldThenHoldExecuted && !isHoldTwoFingerSwipeExecuted) {
+                                if (pendingHoldSwipeHoldDir != dir) {
+                                    pendingHoldSwipeHoldDir = dir
+                                    holdSwipeHoldAnchorX = sec.lastX
+                                    holdSwipeHoldAnchorY = sec.lastY
+                                    removeCallbacks(holdAndSwipeHoldRunnable)
+                                    postDelayed(holdAndSwipeHoldRunnable, holdSwipeHoldTimeoutMs)
+                                } else if (abs(sec.lastX - holdSwipeHoldAnchorX) > holdSwipeHoldMoveSlopPx ||
+                                    abs(sec.lastY - holdSwipeHoldAnchorY) > holdSwipeHoldMoveSlopPx
+                                ) {
+                                    holdSwipeHoldAnchorX = sec.lastX
+                                    holdSwipeHoldAnchorY = sec.lastY
+                                    removeCallbacks(holdAndSwipeHoldRunnable)
+                                    postDelayed(holdAndSwipeHoldRunnable, holdSwipeHoldTimeoutMs)
+                                }
+                            }
+                        } else {
+                            cancelHoldAndSwipeHold()
+                        }
+                    } else {
+                        cancelHoldAndSwipeHold()
+                        cancelHoldThenHold()
+                    }
+                    return true
+                }
+                if (passthroughActivePointerId == MotionEvent.INVALID_POINTER_ID) return true
+                if (event.pointerCount > 1) return true
+                val idx = event.findPointerIndex(passthroughActivePointerId)
+                if (idx < 0) return true
+                return dispatchNormalizedPassthroughEvent(event, idx, MotionEvent.ACTION_MOVE)
+            }
+            MotionEvent.ACTION_POINTER_UP -> {
+                cancelHoldAndSwipeHold()
+                cancelHoldThenHold()
+                val liftedId = event.getPointerId(event.actionIndex)
+                val liftedSec = passthroughSecondaryPointers.remove(liftedId)
+                if (liftedSec != null) {
+                    liftedSec.lastX = event.getX(event.actionIndex)
+                    liftedSec.lastY = event.getY(event.actionIndex)
+                    val dx = liftedSec.lastX - liftedSec.startX
+                    val dy = liftedSec.lastY - liftedSec.startY
+
+                    if (!isExploringUpperArea &&
+                        !isCurrentHoldSwipeHoldExecuted &&
+                        !isHoldThenHoldExecuted &&
+                        !isHoldTwoFingerSwipeExecuted &&
+                        !isFourFingerSwipeExecuted
+                    ) {
+                        if (maxSecondaryCountInBatch >= 3) {
+                            if (dy < -holdSwipeThresholdPx && abs(dy) > abs(dx)) {
+                                isFourFingerSwipeExecuted = true
+                                hasSplitTapInputOccurred = true
+                                resetDragVariables()
+                                announceTextRunnable?.let { removeCallbacks(it) }
+                                onPassthroughHoldSwipeListener?.onShowGestureList()
+                            }
+                        } else if (maxSecondaryCountInBatch >= 2) {
+                            if (abs(dx) > holdSwipeThresholdPx || abs(dy) > holdSwipeThresholdPx) {
+                                isHoldTwoFingerSwipeExecuted = true
+                                performHoldTwoFingerSwipe(dx, dy)
+                            }
+                        } else {
+                            if (abs(dx) > holdSwipeThresholdPx || abs(dy) > holdSwipeThresholdPx) {
+                                performHoldSwipeCursor(dx, dy)
+                            } else {
+                                performSplitTapInput()
+                            }
+                        }
+                    }
+
+                    if (passthroughSecondaryPointers.isEmpty()) {
+                        isCurrentHoldSwipeHoldExecuted = false
+                        isHoldThenHoldExecuted = false
+                        isHoldTwoFingerSwipeExecuted = false
+                        isFourFingerSwipeExecuted = false
+                        maxSecondaryCountInBatch = 0
+                        val activeIdx = event.findPointerIndex(passthroughActivePointerId)
+                        if (activeIdx >= 0) {
+                            val ax = event.getX(activeIdx)
+                            val ay = event.getY(activeIdx)
+                            val loc = IntArray(2)
+                            getLocationOnScreen(loc)
+                            pressedKeyInitialX = ax + loc[0]
+                            pressedKeyInitialY = ay + loc[1]
+                            velocityTracker?.recycle()
+                            velocityTracker = VelocityTracker.obtain()
+                            val tempEvent = MotionEvent.obtain(
+                                event.downTime,
+                                event.eventTime,
+                                MotionEvent.ACTION_DOWN,
+                                ax,
+                                ay,
+                                event.metaState
+                            )
+                            velocityTracker?.addMovement(tempEvent)
+                            tempEvent.recycle()
+                        }
+                    }
+                    return true
+                }
+                if (liftedId == passthroughActivePointerId) {
+                    if (passthroughSecondaryPointers.isNotEmpty()) {
+                        savedAnchorViewForSecondary = currentTargetView
+                        hadAnchorBeforeSecondaryUp = true
+                        passthroughActivePointerId = MotionEvent.INVALID_POINTER_ID
+                        resetDragVariables()
+                        currentTargetView = null
+                        return true
+                    }
+                    passthroughActivePointerId = MotionEvent.INVALID_POINTER_ID
+                    return dispatchNormalizedPassthroughEvent(event, event.actionIndex, MotionEvent.ACTION_UP)
+                }
+                return true
+            }
+            MotionEvent.ACTION_UP -> {
+                cancelHoldAndSwipeHold()
+                cancelHoldThenHold()
+                if (passthroughSecondaryPointers.isNotEmpty() && hadAnchorBeforeSecondaryUp) {
+                    val liftedId = event.getPointerId(0)
+                    val liftedSec = passthroughSecondaryPointers[liftedId] ?: passthroughSecondaryPointers.values.first()
+                    val secIdx = event.findPointerIndex(liftedSec.pointerId).takeIf { it >= 0 } ?: 0
+                    liftedSec.lastX = event.getX(secIdx)
+                    liftedSec.lastY = event.getY(secIdx)
+                    val dx = liftedSec.lastX - liftedSec.startX
+                    val dy = liftedSec.lastY - liftedSec.startY
+                    val savedView = savedAnchorViewForSecondary
+                    val alreadyExecuted = isCurrentHoldSwipeHoldExecuted || isHoldThenHoldExecuted || isHoldTwoFingerSwipeExecuted || isFourFingerSwipeExecuted
+                    val batchCount = maxSecondaryCountInBatch
+                    val wasExploringUpper = isExploringUpperArea
+                    resetPassthroughExploreState()
+                    if (!alreadyExecuted && !wasExploringUpper) {
+                        if (batchCount >= 3) {
+                            if (dy < -holdSwipeThresholdPx && abs(dy) > abs(dx)) {
+                                onPassthroughHoldSwipeListener?.onShowGestureList()
+                            }
+                        } else if (abs(dx) > holdSwipeThresholdPx || abs(dy) > holdSwipeThresholdPx) {
+                            if (batchCount >= 2) {
+                                performHoldTwoFingerSwipe(dx, dy)
+                            } else {
+                                performHoldSwipeCursor(dx, dy)
+                            }
+                        } else if (batchCount == 1 && savedView != null) {
+                            announceTextRunnable?.let { removeCallbacks(it) }
+                            qwertyButtonMap[savedView]?.let { key ->
+                                performKeyInput(savedView, key)
+                            }
+                        }
+                    }
+                    return true
+                }
+                if (passthroughActivePointerId == MotionEvent.INVALID_POINTER_ID) return true
+                val idx = event.findPointerIndex(passthroughActivePointerId).takeIf { it >= 0 } ?: 0
+                passthroughActivePointerId = MotionEvent.INVALID_POINTER_ID
+                return dispatchNormalizedPassthroughEvent(event, idx, MotionEvent.ACTION_UP)
+            }
+            else -> return true
+        }
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (isAyameMode) {
             return false
         }
+        if (accessibilityManager.isTouchExplorationEnabled && isPassthroughActive() && !isCalledFromHoverEvent && !isPassthroughDispatch) {
+            return handlePassthroughTouchEvent(event)
+        }
         // If TalkBack is enabled, we only process touches that came from onHoverEvent conversion.
         // This implements "Confirm on Lift" (Slide to type).
-        if (accessibilityManager.isTouchExplorationEnabled && !isCalledFromHoverEvent) {
+        if (accessibilityManager.isTouchExplorationEnabled && !isCalledFromHoverEvent && !isPassthroughDispatch) {
             return true
         }
 
@@ -1124,10 +1771,9 @@ class QWERTYKeyboardView @JvmOverloads constructor(
         try {
             val x = event.x.toInt()
             val y = event.y.toInt()
+            val screenX = if (isPassthroughDispatch) passthroughOverrideScreenX else try { event.rawX } catch (e: Exception) { event.x }
+            val screenY = if (isPassthroughDispatch) passthroughOverrideScreenY else try { event.rawY } catch (e: Exception) { event.y }
             val target = findChildViewAt(x, y)
-
-            val screenX = try { event.rawX } catch (e: Exception) { event.x }
-            val screenY = try { event.rawY } catch (e: Exception) { event.y }
 
         when (event.action) {
             MotionEvent.ACTION_DOWN -> {
@@ -1247,6 +1893,25 @@ class QWERTYKeyboardView @JvmOverloads constructor(
                 val speed = kotlin.math.sqrt(xVel * xVel + yVel * yVel)
                 val elapsed = event.eventTime - event.downTime
                 val isFlicking = speed > swipeThreshold || elapsed < 250L
+
+                if (isPassthroughDispatch) {
+                    if (isExploringUpperArea) {
+                        if (event.y >= 0f) {
+                            onUpperAreaExploreFinish?.invoke()
+                            isExploringUpperArea = false
+                        } else {
+                            onUpperAreaExploreMove?.invoke(screenX, screenY)
+                            return true
+                        }
+                    } else if (!isAnySpecialKeyDragging() && !isFlicking && event.y < 0f) {
+                        isExploringUpperArea = true
+                        resetDragVariables()
+                        currentTargetView = null
+                        announceTextRunnable?.let { removeCallbacks(it) }
+                        onUpperAreaExploreMove?.invoke(screenX, screenY)
+                        return true
+                    }
+                }
 
                 // --- Slide-in / Slide-out transitions ---
                 if (currentKey == QWERTYKey.QWERTYKeyCursorRight) {
@@ -1926,6 +2591,17 @@ class QWERTYKeyboardView @JvmOverloads constructor(
             }
 
             MotionEvent.ACTION_UP -> {
+                if (isPassthroughDispatch) {
+                    announceTextRunnable?.let { removeCallbacks(it) }
+                    if (isExploringUpperArea) {
+                        onUpperAreaExploreFinish?.invoke()
+                        isExploringUpperArea = false
+                        hasSplitTapInputOccurred = false
+                        resetDragVariables()
+                        currentTargetView = null
+                        return true
+                    }
+                }
                 var handledGesture = false
                 var gestureChar: Char? = null
 
@@ -2038,14 +2714,18 @@ class QWERTYKeyboardView @JvmOverloads constructor(
                 // Reset drag states
                 resetDragVariables()
 
+                val suppressPlainTapOnLift = isPassthroughDispatch && hasSplitTapInputOccurred
+                hasSplitTapInputOccurred = false
+
                 if (accessibilityManager.isTouchExplorationEnabled) {
                     currentTargetView?.let { view ->
                         qwertyButtonMap[view]?.let { key ->
                             if (handledGesture) {
                                 qwertyKeyListener?.onReleasedQWERTYKey(key, gestureChar, null)
-                            } else {
+                            } else if (!suppressPlainTapOnLift) {
                                 performKeyInput(view, key)
                             }
+                            Unit
                         }
                     }
                 } else {
@@ -2078,7 +2758,49 @@ class QWERTYKeyboardView @JvmOverloads constructor(
         return true
     }
 
+    override fun announceForAccessibility(text: CharSequence?) {
+        if (text == null) return
+        if (isPassthroughActive()) {
+            if (accessibilityManager.isEnabled) {
+                announceTextRunnable?.let { removeCallbacks(it) }
+                val runnable = Runnable {
+                    try {
+                        if (!isAttachedToWindow) return@Runnable
+                        try {
+                            accessibilityManager.interrupt()
+                        } catch (e: Exception) {
+                            Log.e("QWERTYKeyboardView", "Failed to interrupt TalkBack", e)
+                        }
+                        val event = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_ANNOUNCEMENT)
+                        event.text.add(text)
+                        event.packageName = context.packageName
+                        event.className = javaClass.name
+                        event.isEnabled = true
+                        sendAccessibilityEventUnchecked(event)
+                    } catch (e: Exception) {
+                        Log.e("QWERTYKeyboardView", "Failed to send accessibility announcement", e)
+                    }
+                }
+                announceTextRunnable = runnable
+                postDelayed(runnable, 10)
+            }
+            return
+        }
+        super.announceForAccessibility(text)
+    }
+
     private fun announceKey(view: View) {
+        if (isPassthroughActive()) {
+            val textStr = (view as? TextView)?.text?.toString()
+            val announcement = when {
+                !textStr.isNullOrEmpty() -> if (textStr.length == 1) textStr.first().toAccessibilityName() else textStr
+                else -> view.contentDescription?.toString()
+            } ?: return
+            if (announcement.isNotEmpty()) {
+                announceForAccessibility(announcement)
+            }
+            return
+        }
         // アヤメローマ字入力モード時は、IMEService側のannounceChar（変換後文字の読み上げ）に
         // 一本化するため、ここではTYPE_VIEW_HOVER_ENTERを送らない。
         // 送ってしまうとTalkBackが"a"を読み上げ、"あ"との衝突が発生する。
@@ -2148,17 +2870,25 @@ class QWERTYKeyboardView @JvmOverloads constructor(
 
     private fun getFastFlickChar(event: MotionEvent, key: QWERTYKey): Char? {
         var useRaw = true
-        val screenX = try {
-            event.rawX
-        } catch (e: Exception) {
-            useRaw = false
-            event.x
+        val screenX = if (isPassthroughDispatch) {
+            passthroughOverrideScreenX
+        } else {
+            try {
+                event.rawX
+            } catch (e: Exception) {
+                useRaw = false
+                event.x
+            }
         }
-        val screenY = try {
-            event.rawY
-        } catch (e: Exception) {
-            useRaw = false
-            event.y
+        val screenY = if (isPassthroughDispatch) {
+            passthroughOverrideScreenY
+        } else {
+            try {
+                event.rawY
+            } catch (e: Exception) {
+                useRaw = false
+                event.y
+            }
         }
 
         val dX1 = screenX - pressedKeyInitialX
@@ -2255,7 +2985,7 @@ class QWERTYKeyboardView @JvmOverloads constructor(
         }
 
         // 2) TalkBackでのなぞり操作中の場合のみ、最も近いキーを探索（テンキー同等の近接アルゴリズム）
-        if (accessibilityManager.isTouchExplorationEnabled && isCalledFromHoverEvent) {
+        if (accessibilityManager.isTouchExplorationEnabled && (isCalledFromHoverEvent || isPassthroughDispatch)) {
             val nearest = cachedKeyRects?.minByOrNull { (rect, _) ->
                 val cx = (rect.left + rect.right) / 2
                 val cy = (rect.top + rect.bottom) / 2

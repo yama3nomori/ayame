@@ -265,6 +265,48 @@ class KeyboardAnnouncementHelperTest {
     }
 
     @Test
+    fun testQwertyBetaMode() {
+        val descNormal = KeyboardAnnouncementHelper.getKeyboardAnnouncement(
+            type = KeyboardType.QWERTY_BETA,
+            tenkeyInputMode = InputMode.ModeEnglish,
+            preInputKatakanaMode = 0,
+            isTenKeyCapsLock = false,
+            isQwertyCapsLock = false
+        )
+        assertEquals("英語ベータ", descNormal)
+
+        val descCaps = KeyboardAnnouncementHelper.getKeyboardAnnouncement(
+            type = KeyboardType.QWERTY_BETA,
+            tenkeyInputMode = InputMode.ModeEnglish,
+            preInputKatakanaMode = 0,
+            isTenKeyCapsLock = false,
+            isQwertyCapsLock = true
+        )
+        assertEquals("英語ベータ キャプスロック", descCaps)
+    }
+
+    @Test
+    fun testRomajiBetaMode() {
+        val descHiragana = KeyboardAnnouncementHelper.getKeyboardAnnouncement(
+            type = KeyboardType.ROMAJI_BETA,
+            tenkeyInputMode = InputMode.ModeJapanese,
+            preInputKatakanaMode = 0,
+            isTenKeyCapsLock = false,
+            isQwertyCapsLock = false
+        )
+        assertEquals("ローマ字ベータ ひらがな", descHiragana)
+
+        val descKatakana = KeyboardAnnouncementHelper.getKeyboardAnnouncement(
+            type = KeyboardType.ROMAJI_BETA,
+            tenkeyInputMode = InputMode.ModeJapanese,
+            preInputKatakanaMode = 1,
+            isTenKeyCapsLock = false,
+            isQwertyCapsLock = false
+        )
+        assertEquals("ローマ字ベータ カタカナ", descKatakana)
+    }
+
+    @Test
     fun testOtherKeyboardsUnchanged() {
         // テンキー 数字モード
         val descNumeric = KeyboardAnnouncementHelper.getKeyboardAnnouncement(

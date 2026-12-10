@@ -187,6 +187,8 @@ class KeyboardSelectionAdapter(
             KeyboardType.AYAME_TABLET_KANA -> "アヤメタブレット用かなレイアウト"
             KeyboardType.BRAILLE -> "点字キーボード(開発中)"
             KeyboardType.TENKEY_BETA -> "テンキーベータ"
+            KeyboardType.QWERTY_BETA -> "英語ベータ"
+            KeyboardType.ROMAJI_BETA -> "ローマ字ベータ"
         }
     }
 }

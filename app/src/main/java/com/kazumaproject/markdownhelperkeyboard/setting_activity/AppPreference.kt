@@ -495,7 +495,7 @@ object AppPreference {
             val filtered = list.filter {
                 it != KeyboardType.CUSTOM &&
                         (isAndroid11OrHigher || it != KeyboardType.BRAILLE) &&
-                        (BuildConfig.DEBUG || (it != KeyboardType.TABLET_KANA && it != KeyboardType.AYAME_TABLET_KANA && it != KeyboardType.BRAILLE && it != KeyboardType.TENKEY_BETA))
+                        (BuildConfig.DEBUG || (it != KeyboardType.TABLET_KANA && it != KeyboardType.AYAME_TABLET_KANA && it != KeyboardType.BRAILLE && it != KeyboardType.TENKEY_BETA && it != KeyboardType.QWERTY_BETA && it != KeyboardType.ROMAJI_BETA))
             }
             cachedKeyboardOrder = filtered
             return filtered
