@@ -2765,7 +2765,7 @@ class QWERTYKeyboardView @JvmOverloads constructor(
                 announceTextRunnable?.let { removeCallbacks(it) }
                 val runnable = Runnable {
                     try {
-                        if (!isAttachedToWindow) return@Runnable
+                        if (!isAttachedToWindow || !isShown) return@Runnable
                         try {
                             accessibilityManager.interrupt()
                         } catch (e: Exception) {

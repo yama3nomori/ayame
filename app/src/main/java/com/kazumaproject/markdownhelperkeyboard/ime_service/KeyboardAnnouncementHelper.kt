@@ -40,11 +40,11 @@ object KeyboardAnnouncementHelper {
             }
             KeyboardType.ROMAJI -> "ローマ字入力 $kanaMode"
             KeyboardType.AYAME_ROMAJI -> "アヤメローマ字入力 $kanaMode"
-            KeyboardType.ROMAJI_BETA -> "ローマ字ベータ $kanaMode"
+            KeyboardType.ROMAJI_BETA -> "ローマ字ジェスチャー $kanaMode"
 
             KeyboardType.QWERTY -> if (isQwertyCapsLock) "英語 キャプスロック" else "英語"
             KeyboardType.AYAME_QWERTY -> if (isQwertyCapsLock) "アヤメ英語 キャプスロック" else "アヤメ英語"
-            KeyboardType.QWERTY_BETA -> if (isQwertyCapsLock) "英語ベータ キャプスロック" else "英語ベータ"
+            KeyboardType.QWERTY_BETA -> if (isQwertyCapsLock) "英語ジェスチャー キャプスロック" else "英語ジェスチャー"
 
             KeyboardType.CUSTOM -> "カスタム"
             KeyboardType.NUMERIC -> "数字専用キーボード"
@@ -53,9 +53,9 @@ object KeyboardAnnouncementHelper {
             KeyboardType.AYAME_TABLET_KANA -> "アヤメタブレット用かなレイアウト"
             KeyboardType.TENKEY_BETA -> {
                 when (tenkeyInputMode) {
-                    InputMode.ModeJapanese -> "テンキーベータ $kanaMode"
-                    InputMode.ModeEnglish -> if (isTenKeyCapsLock) "テンキーベータ キャプスロック" else "テンキーベータ"
-                    else -> "テンキーベータ"
+                    InputMode.ModeJapanese -> "テンキージェスチャー $kanaMode"
+                    InputMode.ModeEnglish -> if (isTenKeyCapsLock) "テンキージェスチャー キャプスロック" else "テンキージェスチャー"
+                    else -> "テンキージェスチャー"
                 }
             }
             KeyboardType.BRAILLE -> ""

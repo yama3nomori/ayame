@@ -1983,6 +1983,10 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         mainLayoutBinding?.qwertyView?.post {
             mainLayoutBinding?.qwertyView?.syncPassthroughRegion()
         }
+        pendingKeyboardShowAnnouncement?.let { announcement ->
+            pendingKeyboardShowAnnouncement = null
+            scheduleKeyboardShowAnnouncement(announcement, delayMs = 250)
+        }
         // hijackWindowCallback() // Remove potentially conflicting hijacking
         val isTalkBackEnabled = isTalkBackActive()
         if (volumeKeyCursorMovePreference == true || isTalkBackEnabled) {
@@ -2058,6 +2062,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         floatingKeyboardBinding?.accessibilityAnnouncementView?.text = ""
         pendingCursorMoveCount.set(0)
         cancelPendingCursorAnnouncement()
+        cancelPendingKeyboardShowAnnouncement()
         stopSilentAudio()
         abandonVolumeControlFocus()
         mediaSession?.isActive = false
@@ -2072,12 +2077,17 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
 
         val targetView = if (isKeyboardFloatingMode == true) floatingKeyboardBinding?.root else mainLayoutBinding?.root
         targetView?.let { view ->
-            announceTextRunnable?.let { view.removeCallbacks(it) }
+            announceTextRunnable?.let {
+                view.removeCallbacks(it)
+                lastAnnouncedText = ""
+                lastAnnounceTime = 0L
+            }
             announceRunnable?.let { view.removeCallbacks(it) }
             announceInterruptRunnable?.let { view.removeCallbacks(it) }
         }
         pendingCursorMoveCount.set(0)
         cancelPendingCursorAnnouncement()
+        cancelPendingKeyboardShowAnnouncement()
 
         val recyclerView = if (isKeyboardFloatingMode == true) floatingKeyboardBinding?.suggestionRecyclerView else mainLayoutBinding?.suggestionRecyclerView
         recyclerView?.let { rv ->
@@ -2127,6 +2137,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         }
         pendingCursorMoveCount.set(0)
         cancelPendingCursorAnnouncement()
+        cancelPendingKeyboardShowAnnouncement()
 
         val recyclerView = if (isKeyboardFloatingMode == true) floatingKeyboardBinding?.suggestionRecyclerView else mainLayoutBinding?.suggestionRecyclerView
         recyclerView?.let { rv ->
@@ -6273,9 +6284,9 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                     KeyboardType.TABLET_KANA -> "タブレット用かなレイアウト"
                     KeyboardType.AYAME_TABLET_KANA -> "アヤメタブレット用かなレイアウト"
                     KeyboardType.BRAILLE -> "点字キーボード"
-                    KeyboardType.TENKEY_BETA -> "テンキーベータ"
-                    KeyboardType.QWERTY_BETA -> "英語ベータ"
-                    KeyboardType.ROMAJI_BETA -> "ローマ字ベータ"
+                    KeyboardType.TENKEY_BETA -> "テンキージェスチャー"
+                    KeyboardType.QWERTY_BETA -> "英語ジェスチャー"
+                    KeyboardType.ROMAJI_BETA -> "ローマ字ジェスチャー"
                 }
                 RowItem.Internal(type = type, title = title)
             }
@@ -6362,24 +6373,25 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                         // 既存挙動：内部キーボード切替
                         currentKeyboardOrder = position
                         if (enableShowLastShownKeyboardInRestart == true) {
+                            lastSavedKeyboardPosition = position
                             appPreference.save_last_used_keyboard_position_preference = position
                         }
 
                         val nextType = row.type
                         when (nextType) {
                             KeyboardType.TENKEY, KeyboardType.AYAME_TENKEY, KeyboardType.TENKEY_BETA, KeyboardType.TABLET_KANA, KeyboardType.AYAME_TABLET_KANA -> {
-                                mainView.keyboardView.setCurrentMode(InputMode.ModeJapanese)
+                                mainView.keyboardView.setCurrentMode(InputMode.ModeJapanese, announce = false)
                             }
 
 
 
                             KeyboardType.ROMAJI, KeyboardType.AYAME_ROMAJI, KeyboardType.ROMAJI_BETA -> {
-                                mainView.keyboardView.setCurrentMode(InputMode.ModeJapanese)
+                                mainView.keyboardView.setCurrentMode(InputMode.ModeJapanese, announce = false)
                                 mainView.qwertyView.setSwitchNumberLayoutKeyVisibility(false)
                             }
 
                             KeyboardType.QWERTY, KeyboardType.AYAME_QWERTY, KeyboardType.QWERTY_BETA -> {
-                                mainView.keyboardView.setCurrentMode(InputMode.ModeEnglish)
+                                mainView.keyboardView.setCurrentMode(InputMode.ModeEnglish, announce = false)
                                 mainView.qwertyView.setSwitchNumberLayoutKeyVisibility(false)
                             }
 
@@ -6387,15 +6399,15 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                             }
 
                             KeyboardType.NUMERIC, KeyboardType.AYAME_NUMERIC -> {
-                                mainView.keyboardView.setCurrentMode(InputMode.ModeNumber)
+                                mainView.keyboardView.setCurrentMode(InputMode.ModeNumber, announce = false)
                             }
 
                             KeyboardType.BRAILLE -> {
-                                mainView.keyboardView.setCurrentMode(InputMode.ModeJapanese)
+                                mainView.keyboardView.setCurrentMode(InputMode.ModeJapanese, announce = false)
                             }
                         }
 
-                        showKeyboard(nextType)
+                        showKeyboard(nextType, respectNumericInputMode = false)
                         setKeyboardSizeSwitchKeyboard(mainView)
                     }
 
@@ -6835,16 +6847,20 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
     /**
      * 指定されたキーボードを表示するための統一された関数
      */
-    private fun showKeyboard(type: KeyboardType) {
+    private fun showKeyboard(type: KeyboardType, respectNumericInputMode: Boolean = false) {
         hideAllKeyboards()
-        Timber.d("showKeyboard called: $type")
+        Timber.d("showKeyboard called: $type (respectNumericInputMode=$respectNumericInputMode, qwertyMode=${qwertyMode.value}, inputType=$currentInputType)")
         mainLayoutBinding?.apply {
+            val isNumericInputType = currentInputType in numberTypes || currentInputType == InputTypeForIME.NumberPassword
+            val forceNumericLayout = respectNumericInputMode &&
+                qwertyMode.value == TenKeyQWERTYMode.Number &&
+                isNumericInputType
             val isTabletGojuonFallback = isTablet == true && tabletGojuonLayoutPreference == true
             val isAyame = type == KeyboardType.AYAME_TENKEY || type == KeyboardType.AYAME_QWERTY || type == KeyboardType.AYAME_ROMAJI || type == KeyboardType.AYAME_NUMERIC || type == KeyboardType.AYAME_TABLET_KANA
-            Timber.d("showKeyboard: isAyame=$isAyame, type=$type")
-            keyboardView.isPassthroughMode = type == KeyboardType.TENKEY_BETA
+            Timber.d("showKeyboard: isAyame=$isAyame, type=$type, forceNumericLayout=$forceNumericLayout")
+            keyboardView.isPassthroughMode = type == KeyboardType.TENKEY_BETA && !forceNumericLayout
             keyboardView.isGestureEnabled = (tenkeyUseGesturePreference == true) || type == KeyboardType.TENKEY_BETA
-            qwertyView.isPassthroughMode = type == KeyboardType.QWERTY_BETA || type == KeyboardType.ROMAJI_BETA
+            qwertyView.isPassthroughMode = (type == KeyboardType.QWERTY_BETA || type == KeyboardType.ROMAJI_BETA) && !forceNumericLayout
             qwertyView.isGestureEnabled = (qwertyUseGesturePreference == true) || type == KeyboardType.QWERTY_BETA || type == KeyboardType.ROMAJI_BETA
             floatingKeyboardBinding?.keyboardViewFloating?.isPassthroughMode = false
             keyboardView.isAyameMode = type == KeyboardType.AYAME_TENKEY && !isTabletGojuonFallback
@@ -6869,7 +6885,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                 }
 
                 KeyboardType.TENKEY, KeyboardType.AYAME_TENKEY -> {
-                    if (qwertyMode.value != TenKeyQWERTYMode.Number) {
+                    if (!forceNumericLayout) {
                         if (isTablet == true && tabletGojuonLayoutPreference == true) {
                             tabletView.isVisible = true
                             tabletView.resetLayout()
@@ -6882,7 +6898,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                     } else {
                         customKeyboardMode = KeyboardInputMode.HIRAGANA
                         customLayoutDefault.isVisible = true
-                        keyboardView.setCurrentMode(InputMode.ModeNumber)
+                        keyboardView.setCurrentMode(InputMode.ModeNumber, announce = false)
                         setNumericKeyboardForInputConnection()
                         qwertyView.isVisible = false
                         keyboardView.isVisible = false
@@ -6890,13 +6906,13 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                 }
 
                 KeyboardType.QWERTY, KeyboardType.AYAME_QWERTY, KeyboardType.QWERTY_BETA -> {
-                    if (qwertyMode.value != TenKeyQWERTYMode.Number) {
+                    if (!forceNumericLayout) {
                         qwertyView.isVisible = true
                         keyboardView.isVisible = false
                         customLayoutDefault.isVisible = false
                         brailleView.isVisible = false
                         _tenKeyQWERTYMode.update { TenKeyQWERTYMode.TenKeyQWERTY }
-                        keyboardView.setCurrentMode(InputMode.ModeEnglish)
+                        keyboardView.setCurrentMode(InputMode.ModeEnglish, announce = false)
                         val qwertyEnterKeyText = currentInputType.getQWERTYReturnTextInEn()
                         qwertyView.resetQWERTYKeyboard(qwertyEnterKeyText)
                         if (type == KeyboardType.QWERTY_BETA && isIMEWindowShown) {
@@ -6905,7 +6921,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                     } else {
                         customKeyboardMode = KeyboardInputMode.HIRAGANA
                         customLayoutDefault.isVisible = true
-                        keyboardView.setCurrentMode(InputMode.ModeNumber)
+                        keyboardView.setCurrentMode(InputMode.ModeNumber, announce = false)
                         setNumericKeyboardForInputConnection()
                         qwertyView.isVisible = false
                         keyboardView.isVisible = false
@@ -6913,13 +6929,13 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                 }
 
                 KeyboardType.ROMAJI, KeyboardType.AYAME_ROMAJI, KeyboardType.ROMAJI_BETA -> {
-                    if (qwertyMode.value != TenKeyQWERTYMode.Number) {
+                    if (!forceNumericLayout) {
                         qwertyView.isVisible = true
                         keyboardView.isVisible = false
                         customLayoutDefault.isVisible = false
                         brailleView.isVisible = false
                         _tenKeyQWERTYMode.update { TenKeyQWERTYMode.TenKeyQWERTYRomaji }
-                        keyboardView.setCurrentMode(InputMode.ModeJapanese)
+                        keyboardView.setCurrentMode(InputMode.ModeJapanese, announce = false)
                         val qwertyEnterKeyText = currentInputType.getQWERTYReturnTextInJp()
                         qwertyView.setRomajiKeyboard(
                             qwertyEnterKeyText
@@ -6931,7 +6947,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                     } else {
                         customKeyboardMode = KeyboardInputMode.HIRAGANA
                         customLayoutDefault.isVisible = true
-                        keyboardView.setCurrentMode(InputMode.ModeNumber)
+                        keyboardView.setCurrentMode(InputMode.ModeNumber, announce = false)
                         setNumericKeyboardForInputConnection()
                         qwertyView.isVisible = false
                         keyboardView.isVisible = false
@@ -6944,14 +6960,14 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                     Timber.d("updateKeyboardLayout CUSTOM: $isFlickOnlyMode $sumireInputKeyType")
                     setInitialKeyboardTab()
                     setKeyboardTab(0)
-                    if (qwertyMode.value != TenKeyQWERTYMode.Number) {
+                    if (!forceNumericLayout) {
                         _tenKeyQWERTYMode.update { TenKeyQWERTYMode.Custom }
                     } else {
                         setNumericKeyboardForInputConnection()
                         //_tenKeyQWERTYMode.update { TenKeyQWERTYMode.Number }
                     }
                     customLayoutDefault.isVisible = true
-                    keyboardView.setCurrentMode(InputMode.ModeJapanese)
+                    keyboardView.setCurrentMode(InputMode.ModeJapanese, announce = false)
                     qwertyView.isVisible = false
                     keyboardView.isVisible = false
                 }
@@ -6959,7 +6975,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                 KeyboardType.NUMERIC -> {
                     customKeyboardMode = KeyboardInputMode.HIRAGANA
                     customLayoutDefault.isVisible = true
-                    keyboardView.setCurrentMode(InputMode.ModeNumber)
+                    keyboardView.setCurrentMode(InputMode.ModeNumber, announce = false)
                     customLayoutDefault.setKeyboard(KeyboardDefaultLayouts.createNumberLayout())
                     qwertyView.isVisible = false
                     keyboardView.isVisible = false
@@ -6969,7 +6985,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                 KeyboardType.AYAME_NUMERIC -> {
                     customKeyboardMode = KeyboardInputMode.HIRAGANA
                     customLayoutDefault.isVisible = true
-                    keyboardView.setCurrentMode(InputMode.ModeNumber)
+                    keyboardView.setCurrentMode(InputMode.ModeNumber, announce = false)
                     customLayoutDefault.setKeyboard(KeyboardDefaultLayouts.createAyameNumberLayout())
                     qwertyView.isVisible = false
                     keyboardView.isVisible = false
@@ -6991,7 +7007,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                 }
 
                 KeyboardType.TENKEY_BETA -> {
-                    if (qwertyMode.value != TenKeyQWERTYMode.Number) {
+                    if (!forceNumericLayout) {
                         keyboardView.isVisible = true
                         tabletView.isVisible = false
                         qwertyView.isVisible = false
@@ -7004,7 +7020,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                     } else {
                         customKeyboardMode = KeyboardInputMode.HIRAGANA
                         customLayoutDefault.isVisible = true
-                        keyboardView.setCurrentMode(InputMode.ModeNumber)
+                        keyboardView.setCurrentMode(InputMode.ModeNumber, announce = false)
                         setNumericKeyboardForInputConnection()
                         qwertyView.isVisible = false
                         keyboardView.isVisible = false
@@ -7052,7 +7068,15 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                     isQwertyCapsLock = qwertyView.isCapsLockOn
                 )
             }
-            announceText(announcement, delayMs = 150)
+            if (announcement.isNotEmpty()) {
+                if (isIMEWindowShown) {
+                    pendingKeyboardShowAnnouncement = null
+                    scheduleKeyboardShowAnnouncement(announcement, delayMs = 150)
+                } else {
+                    pendingKeyboardShowAnnouncement = announcement
+                    scheduleKeyboardShowAnnouncement(announcement, delayMs = 350)
+                }
+            }
         }
     }
 
@@ -8667,10 +8691,12 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         Timber.d("resetKeyboard called for showKeyboard")
         if (keyboardOrder.isEmpty()) return
         if (enableShowLastShownKeyboardInRestart == true) {
-            showKeyboard(keyboardOrder[lastSavedKeyboardPosition ?: 0])
+            val savedPos = (lastSavedKeyboardPosition ?: 0).coerceIn(0, keyboardOrder.lastIndex)
+            currentKeyboardOrder = savedPos
+            showKeyboard(keyboardOrder[savedPos], respectNumericInputMode = true)
         } else {
             currentKeyboardOrder = 0
-            showKeyboard(keyboardOrder[0])
+            showKeyboard(keyboardOrder[0], respectNumericInputMode = true)
         }
         if (isIMEWindowShown) {
             mainLayoutBinding?.let { setKeyboardSizeSwitchKeyboard(it) }
@@ -15853,59 +15879,38 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
 
         when (nextType) {
             KeyboardType.TENKEY, KeyboardType.AYAME_TENKEY, KeyboardType.TENKEY_BETA, KeyboardType.TABLET_KANA, KeyboardType.AYAME_TABLET_KANA -> {
-                mainLayoutBinding?.keyboardView?.setCurrentMode(InputMode.ModeJapanese)
+                mainLayoutBinding?.keyboardView?.setCurrentMode(InputMode.ModeJapanese, announce = false)
             }
 
 
 
             KeyboardType.ROMAJI, KeyboardType.AYAME_ROMAJI, KeyboardType.ROMAJI_BETA -> {
-                mainLayoutBinding?.keyboardView?.setCurrentMode(InputMode.ModeJapanese)
+                mainLayoutBinding?.keyboardView?.setCurrentMode(InputMode.ModeJapanese, announce = false)
             }
 
             KeyboardType.QWERTY, KeyboardType.AYAME_QWERTY, KeyboardType.QWERTY_BETA -> {
-                mainLayoutBinding?.keyboardView?.setCurrentMode(InputMode.ModeEnglish)
+                mainLayoutBinding?.keyboardView?.setCurrentMode(InputMode.ModeEnglish, announce = false)
             }
 
             KeyboardType.CUSTOM -> {}
 
             KeyboardType.NUMERIC, KeyboardType.AYAME_NUMERIC -> {
-                mainLayoutBinding?.keyboardView?.setCurrentMode(InputMode.ModeNumber)
+                mainLayoutBinding?.keyboardView?.setCurrentMode(InputMode.ModeNumber, announce = false)
             }
 
             KeyboardType.BRAILLE -> {
-                mainLayoutBinding?.keyboardView?.setCurrentMode(InputMode.ModeJapanese)
+                mainLayoutBinding?.keyboardView?.setCurrentMode(InputMode.ModeJapanese, announce = false)
             }
         }
-
-        // 統一された showKeyboard 関数を呼び出す
-        showKeyboard(nextType)
 
         currentKeyboardOrder = nextIndex
         if (enableShowLastShownKeyboardInRestart == true) {
+            lastSavedKeyboardPosition = nextIndex
             appPreference.save_last_used_keyboard_position_preference = nextIndex
         }
 
-        if (qwertyMode.value == TenKeyQWERTYMode.Number) {
-            val type = when (nextType) {
-                KeyboardType.TENKEY -> TenKeyQWERTYMode.Default
-                KeyboardType.AYAME_TENKEY -> TenKeyQWERTYMode.Default
-
-                KeyboardType.QWERTY -> TenKeyQWERTYMode.TenKeyQWERTY
-                KeyboardType.AYAME_QWERTY -> TenKeyQWERTYMode.TenKeyQWERTY
-                KeyboardType.ROMAJI -> TenKeyQWERTYMode.TenKeyQWERTYRomaji
-                KeyboardType.AYAME_ROMAJI -> TenKeyQWERTYMode.TenKeyQWERTYRomaji
-                KeyboardType.CUSTOM -> TenKeyQWERTYMode.Custom
-                KeyboardType.NUMERIC -> TenKeyQWERTYMode.Number
-                KeyboardType.AYAME_NUMERIC -> TenKeyQWERTYMode.Number
-                KeyboardType.TABLET_KANA -> TenKeyQWERTYMode.Default
-                KeyboardType.AYAME_TABLET_KANA -> TenKeyQWERTYMode.Default
-                KeyboardType.BRAILLE -> TenKeyQWERTYMode.Default
-                KeyboardType.TENKEY_BETA -> TenKeyQWERTYMode.Default
-                KeyboardType.QWERTY_BETA -> TenKeyQWERTYMode.TenKeyQWERTY
-                KeyboardType.ROMAJI_BETA -> TenKeyQWERTYMode.TenKeyQWERTYRomaji
-            }
-            _tenKeyQWERTYMode.update { type }
-        }
+        // 統一された showKeyboard 関数を呼び出す
+        showKeyboard(nextType, respectNumericInputMode = false)
 
         mainLayoutBinding?.let { mainView ->
             setKeyboardSizeSwitchKeyboard(mainView)
@@ -16629,6 +16634,77 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         announceText("元に戻しました")
         android.widget.Toast.makeText(this, "元に戻しました", android.widget.Toast.LENGTH_SHORT).show()
         vibrate()
+    }
+
+    private var keyboardShowAnnounceHandler: android.os.Handler? = null
+    private var keyboardShowAnnounceRunnable: Runnable? = null
+    private var pendingKeyboardShowAnnouncement: String? = null
+
+    private fun cancelPendingKeyboardShowAnnouncement() {
+        keyboardShowAnnounceRunnable?.let { runnable ->
+            keyboardShowAnnounceHandler?.removeCallbacks(runnable)
+            mainLayoutBinding?.root?.removeCallbacks(runnable)
+            floatingKeyboardBinding?.root?.removeCallbacks(runnable)
+        }
+        keyboardShowAnnounceRunnable = null
+        pendingKeyboardShowAnnouncement = null
+    }
+
+    private fun scheduleKeyboardShowAnnouncement(text: String, delayMs: Long) {
+        if (text.isEmpty() || isSuggestionConfirming) return
+        val am = getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager ?: return
+        if (!am.isEnabled) return
+
+        val targetView = if (isKeyboardFloatingMode == true) {
+            floatingKeyboardBinding?.root
+        } else {
+            mainLayoutBinding?.root
+        }
+        val announcementView = if (isKeyboardFloatingMode == true) {
+            floatingKeyboardBinding?.accessibilityAnnouncementView
+        } else {
+            mainLayoutBinding?.accessibilityAnnouncementView
+        }
+
+        keyboardShowAnnounceRunnable?.let { runnable ->
+            keyboardShowAnnounceHandler?.removeCallbacks(runnable)
+            mainLayoutBinding?.root?.removeCallbacks(runnable)
+            floatingKeyboardBinding?.root?.removeCallbacks(runnable)
+        }
+
+        val handler = targetView?.handler ?: android.os.Handler(android.os.Looper.getMainLooper())
+        keyboardShowAnnounceHandler = handler
+
+        val runnable = Runnable {
+            keyboardShowAnnounceRunnable = null
+            pendingKeyboardShowAnnouncement = null
+            try {
+                if (isSuggestionConfirming) return@Runnable
+                if (announcementView != null && announcementView.isAttachedToWindow && announcementView.isShown) {
+                    announcementView.text = ""
+                    announcementView.post {
+                        if (announcementView.isAttachedToWindow && announcementView.isShown) {
+                            announcementView.text = text
+                        }
+                    }
+                } else {
+                    val event = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_ANNOUNCEMENT)
+                    event.text.add(text)
+                    event.packageName = packageName
+                    event.className = javaClass.name
+                    event.isEnabled = true
+                    if (targetView != null && targetView.isAttachedToWindow && targetView.isShown) {
+                        targetView.sendAccessibilityEventUnchecked(event)
+                    } else {
+                        am.sendAccessibilityEvent(event)
+                    }
+                }
+            } catch (e: Exception) {
+                Timber.e(e, "Failed to announce keyboard show mode")
+            }
+        }
+        keyboardShowAnnounceRunnable = runnable
+        handler.postDelayed(runnable, delayMs)
     }
 
     private var announceTextRunnable: Runnable? = null

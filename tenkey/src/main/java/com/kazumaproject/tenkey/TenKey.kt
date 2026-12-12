@@ -511,7 +511,9 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
             currentInputMode.collect { inputMode ->
                 Log.d("TenKey", "currentInputMode: $inputMode")
                 // Whenever inputMode changes, update all keys and switch UI
-                handleCurrentInputModeSwitch(inputMode)
+                val shouldAnnounce = !suppressNextModeAnnouncement
+                suppressNextModeAnnouncement = false
+                handleCurrentInputModeSwitch(inputMode, announce = shouldAnnounce)
                 binding.keySwitchKeyMode.setInputMode(inputMode, false)
             }
         }
@@ -1560,8 +1562,13 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
         return Color.argb(a, r, g, b)
     }
 
-    fun setCurrentMode(inputMode: InputMode) {
-        Log.d("setCurrentMode", "$inputMode")
+    private var suppressNextModeAnnouncement: Boolean = false
+
+    fun setCurrentMode(inputMode: InputMode, announce: Boolean = true) {
+        Log.d("setCurrentMode", "$inputMode, announce=$announce")
+        if (!announce && _currentInputMode.value != inputMode) {
+            suppressNextModeAnnouncement = true
+        }
         _currentInputMode.update { inputMode }
     }
 
@@ -5855,6 +5862,7 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
             InputMode.ModeNumber -> InputMode.ModeJapanese
         }
         // ← WRITE to MutableStateFlow:
+        suppressNextModeAnnouncement = false
         _currentInputMode.update { newInputMode }
         // We don’t need to manually call setKeysInXXX or setInputMode(...) here,
         // because our collector in init { … } already calls `handleCurrentInputModeSwitch(...)`
@@ -5862,26 +5870,32 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
     }
 
     /** Sync UI to a specified input mode (called from collector) **/
-    private fun handleCurrentInputModeSwitch(inputMode: InputMode) {
-        Log.d("TenKeyAccessibility", "handleCurrentInputModeSwitch: inputMode=$inputMode")
+    private fun handleCurrentInputModeSwitch(inputMode: InputMode, announce: Boolean = true) {
+        Log.d("TenKeyAccessibility", "handleCurrentInputModeSwitch: inputMode=$inputMode, announce=$announce")
         when (inputMode) {
             InputMode.ModeJapanese -> {
                 setKeysInJapaneseText()
                 binding.key12.contentDescription = "読点"
                 binding.keySmallLetter.contentDescription = context.getString(com.kazumaproject.core.R.string.small_key)
-                announceForAccessibility(context.getString(com.kazumaproject.core.R.string.tenkey_hiragana))
+                if (announce) {
+                    announceForAccessibility(context.getString(com.kazumaproject.core.R.string.tenkey_hiragana))
+                }
             }
             InputMode.ModeEnglish -> {
                 setKeysInEnglishText()
                 binding.key12.contentDescription = null
                 binding.keySmallLetter.contentDescription = context.getString(com.kazumaproject.core.R.string.small_key)
-                announceForAccessibility(context.getString(com.kazumaproject.core.R.string.tenkey_alphabet))
+                if (announce) {
+                    announceForAccessibility(context.getString(com.kazumaproject.core.R.string.tenkey_alphabet))
+                }
             }
             InputMode.ModeNumber -> {
                 setKeysInNumberText()
                 binding.key12.contentDescription = null
                 binding.keySmallLetter.contentDescription = "かっこ とじかっこ かくかっこ とじかくかっこ"
-                announceForAccessibility(context.getString(com.kazumaproject.core.R.string.tenkey_number))
+                if (announce) {
+                    announceForAccessibility(context.getString(com.kazumaproject.core.R.string.tenkey_number))
+                }
             }
         }
     }
@@ -6606,7 +6620,7 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
             announceTextRunnable?.let { removeCallbacks(it) }
             val runnable = Runnable {
                 try {
-                    if (!isAttachedToWindow) return@Runnable
+                    if (!isAttachedToWindow || !isShown) return@Runnable
                     try {
                         accessibilityManager.interrupt()
                     } catch (e: Exception) {

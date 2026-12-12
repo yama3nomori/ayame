@@ -203,7 +203,7 @@ class KeyboardAnnouncementHelperTest {
 
     @Test
     fun testTenkeyBetaMode() {
-        // テンキーベータ 日本語モード - ひらがな
+        // テンキージェスチャー 日本語モード - ひらがな
         val descHiragana = KeyboardAnnouncementHelper.getKeyboardAnnouncement(
             type = KeyboardType.TENKEY_BETA,
             tenkeyInputMode = InputMode.ModeJapanese,
@@ -211,9 +211,9 @@ class KeyboardAnnouncementHelperTest {
             isTenKeyCapsLock = false,
             isQwertyCapsLock = false
         )
-        assertEquals("テンキーベータ ひらがな", descHiragana)
+        assertEquals("テンキージェスチャー ひらがな", descHiragana)
 
-        // テンキーベータ 日本語モード - カタカナ (全角)
+        // テンキージェスチャー 日本語モード - カタカナ (全角)
         val descKatakana1 = KeyboardAnnouncementHelper.getKeyboardAnnouncement(
             type = KeyboardType.TENKEY_BETA,
             tenkeyInputMode = InputMode.ModeJapanese,
@@ -221,9 +221,9 @@ class KeyboardAnnouncementHelperTest {
             isTenKeyCapsLock = false,
             isQwertyCapsLock = false
         )
-        assertEquals("テンキーベータ カタカナ", descKatakana1)
+        assertEquals("テンキージェスチャー カタカナ", descKatakana1)
 
-        // テンキーベータ 日本語モード - カタカナ (半角)
+        // テンキージェスチャー 日本語モード - カタカナ (半角)
         val descKatakana2 = KeyboardAnnouncementHelper.getKeyboardAnnouncement(
             type = KeyboardType.TENKEY_BETA,
             tenkeyInputMode = InputMode.ModeJapanese,
@@ -231,9 +231,9 @@ class KeyboardAnnouncementHelperTest {
             isTenKeyCapsLock = false,
             isQwertyCapsLock = false
         )
-        assertEquals("テンキーベータ カタカナ", descKatakana2)
+        assertEquals("テンキージェスチャー カタカナ", descKatakana2)
 
-        // テンキーベータ 英語モード - キャプスロックオフ
+        // テンキージェスチャー 英語モード - キャプスロックオフ
         val descEnglishNormal = KeyboardAnnouncementHelper.getKeyboardAnnouncement(
             type = KeyboardType.TENKEY_BETA,
             tenkeyInputMode = InputMode.ModeEnglish,
@@ -241,9 +241,9 @@ class KeyboardAnnouncementHelperTest {
             isTenKeyCapsLock = false,
             isQwertyCapsLock = false
         )
-        assertEquals("テンキーベータ", descEnglishNormal)
+        assertEquals("テンキージェスチャー", descEnglishNormal)
 
-        // テンキーベータ 英語モード - キャプスロックオン
+        // テンキージェスチャー 英語モード - キャプスロックオン
         val descEnglishCaps = KeyboardAnnouncementHelper.getKeyboardAnnouncement(
             type = KeyboardType.TENKEY_BETA,
             tenkeyInputMode = InputMode.ModeEnglish,
@@ -251,9 +251,9 @@ class KeyboardAnnouncementHelperTest {
             isTenKeyCapsLock = true,
             isQwertyCapsLock = false
         )
-        assertEquals("テンキーベータ キャプスロック", descEnglishCaps)
+        assertEquals("テンキージェスチャー キャプスロック", descEnglishCaps)
 
-        // テンキーベータ 数字モード
+        // テンキージェスチャー 数字モード
         val descNumber = KeyboardAnnouncementHelper.getKeyboardAnnouncement(
             type = KeyboardType.TENKEY_BETA,
             tenkeyInputMode = InputMode.ModeNumber,
@@ -261,7 +261,7 @@ class KeyboardAnnouncementHelperTest {
             isTenKeyCapsLock = false,
             isQwertyCapsLock = false
         )
-        assertEquals("テンキーベータ", descNumber)
+        assertEquals("テンキージェスチャー", descNumber)
     }
 
     @Test
@@ -273,7 +273,7 @@ class KeyboardAnnouncementHelperTest {
             isTenKeyCapsLock = false,
             isQwertyCapsLock = false
         )
-        assertEquals("英語ベータ", descNormal)
+        assertEquals("英語ジェスチャー", descNormal)
 
         val descCaps = KeyboardAnnouncementHelper.getKeyboardAnnouncement(
             type = KeyboardType.QWERTY_BETA,
@@ -282,7 +282,7 @@ class KeyboardAnnouncementHelperTest {
             isTenKeyCapsLock = false,
             isQwertyCapsLock = true
         )
-        assertEquals("英語ベータ キャプスロック", descCaps)
+        assertEquals("英語ジェスチャー キャプスロック", descCaps)
     }
 
     @Test
@@ -294,7 +294,7 @@ class KeyboardAnnouncementHelperTest {
             isTenKeyCapsLock = false,
             isQwertyCapsLock = false
         )
-        assertEquals("ローマ字ベータ ひらがな", descHiragana)
+        assertEquals("ローマ字ジェスチャー ひらがな", descHiragana)
 
         val descKatakana = KeyboardAnnouncementHelper.getKeyboardAnnouncement(
             type = KeyboardType.ROMAJI_BETA,
@@ -303,7 +303,7 @@ class KeyboardAnnouncementHelperTest {
             isTenKeyCapsLock = false,
             isQwertyCapsLock = false
         )
-        assertEquals("ローマ字ベータ カタカナ", descKatakana)
+        assertEquals("ローマ字ジェスチャー カタカナ", descKatakana)
     }
 
     @Test

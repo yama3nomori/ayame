@@ -367,8 +367,8 @@ fun getKeyboardDisplayName(keyboardType: KeyboardType): String {
         KeyboardType.TABLET_KANA -> "タブレット用かなレイアウト"
         KeyboardType.AYAME_TABLET_KANA -> "アヤメタブレット用かなレイアウト"
         KeyboardType.BRAILLE -> "点字キーボード(開発中)"
-        KeyboardType.TENKEY_BETA -> "テンキーベータ"
-        KeyboardType.QWERTY_BETA -> "英語ベータ"
-        KeyboardType.ROMAJI_BETA -> "ローマ字ベータ"
+        KeyboardType.TENKEY_BETA -> "テンキージェスチャー"
+        KeyboardType.QWERTY_BETA -> "英語ジェスチャー"
+        KeyboardType.ROMAJI_BETA -> "ローマ字ジェスチャー"
     }
 }
