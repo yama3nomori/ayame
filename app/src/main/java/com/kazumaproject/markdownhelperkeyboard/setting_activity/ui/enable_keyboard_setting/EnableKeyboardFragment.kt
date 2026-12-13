@@ -9,12 +9,14 @@ import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat.getSystemService
+import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.navigation.fragment.findNavController
 import com.kazumaproject.markdownhelperkeyboard.R
 import com.kazumaproject.markdownhelperkeyboard.databinding.FragmentEnableKeyboardBinding
+import com.kazumaproject.markdownhelperkeyboard.setting_activity.ui.setting.GestureAccessibilityHelper
 import dagger.hilt.android.AndroidEntryPoint
-import java.util.Calendar // 1. Calendarをインポート
+import java.util.Calendar
 
 @AndroidEntryPoint
 class EnableKeyboardFragment : Fragment() {
@@ -33,11 +35,19 @@ class EnableKeyboardFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        setGreetingBasedOnTime()
-
         binding.btnEnableKeyboard.setOnClickListener {
             goToKeyboardSettingScreen()
         }
+
+        binding.btnOpenAccessibility.setOnClickListener {
+            GestureAccessibilityHelper.openAccessibilitySettings(requireContext())
+        }
+
+        binding.btnGoToAyameSettings.setOnClickListener {
+            navigateToAyameSettings()
+        }
+
+        showEnableKeyboardStep()
     }
 
     private fun setGreetingBasedOnTime() {
@@ -55,6 +65,45 @@ class EnableKeyboardFragment : Fragment() {
         binding.textTitle.text = getString(greetingResId)
     }
 
+    private fun showEnableKeyboardStep() {
+        setGreetingBasedOnTime()
+        binding.textDescription.setText(R.string.enable_keyboard_description)
+        binding.btnEnableKeyboard.isVisible = true
+        binding.btnOpenAccessibility.isVisible = false
+        binding.btnGoToAyameSettings.isVisible = false
+    }
+
+    private fun showAccessibilityStep() {
+        binding.textTitle.setText(R.string.enable_accessibility_title)
+        binding.textDescription.setText(R.string.enable_accessibility_description)
+        binding.btnEnableKeyboard.isVisible = false
+        binding.btnOpenAccessibility.isVisible = true
+        binding.btnGoToAyameSettings.isVisible = true
+    }
+
+    private fun updateUiForCurrentStep() {
+        val isImeEnabled = isKeyboardBoardEnabled() == true
+        if (!isImeEnabled) {
+            showEnableKeyboardStep()
+            return
+        }
+
+        if (GestureAccessibilityHelper.isAndroid11OrHigher() &&
+            !GestureAccessibilityHelper.isAyameAccessibilityServiceEnabled(requireContext())
+        ) {
+            showAccessibilityStep()
+        } else {
+            navigateToAyameSettings()
+        }
+    }
+
+    private fun navigateToAyameSettings() {
+        val navController = findNavController()
+        if (!navController.popBackStack(R.id.navigation_setting, false)) {
+            navController.navigate(R.id.navigation_setting)
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         (activity as? AppCompatActivity)?.supportActionBar?.apply {
@@ -62,13 +111,7 @@ class EnableKeyboardFragment : Fragment() {
             setDisplayHomeAsUpEnabled(false)
         }
 
-        isKeyboardBoardEnabled()?.let {
-            if (it) {
-                findNavController().navigate(R.id.navigation_setting)
-            }
-        }
-
-        setGreetingBasedOnTime()
+        updateUiForCurrentStep()
     }
 
     override fun onDestroyView() {

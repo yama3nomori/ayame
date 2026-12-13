@@ -356,6 +356,10 @@
         アヤメキーボードをご利用いただきありがとうございます。このアプリを使用するには、まず端末のキーボード設定で有効にする必要があります。
     </string>
     <string name="enable_keyboard_button">設定に進む</string>
+    <string name="enable_accessibility_title">ユーザー補助の設定</string>
+    <string name="enable_accessibility_description">アヤメキーボードが有効になりました。\nユーザー補助でアヤメキーボードを許可すると、点字キーボードやより多様な入力操作が使用できるようになります。\nなお、この設定は後からでも変更できます。</string>
+    <string name="enable_accessibility_open_button">ユーザー補助を開く</string>
+    <string name="enable_accessibility_skip_button">アヤメキーボードの設定画面に進む</string>
     <string name="greeting_morning">おはようございます</string>
     <string name="greeting_afternoon">こんにちは</string>
     <string name="greeting_evening">こんばんは</string>

@@ -358,6 +358,10 @@
         Thank you for downloading Ayame Keyboard. To use this app, you must first enable it in your device\'s keyboard settings.
     </string>
     <string name="enable_keyboard_button">Go to Settings</string>
+    <string name="enable_accessibility_title">Accessibility Settings</string>
+    <string name="enable_accessibility_description">Ayame Keyboard is now enabled.\nAllowing Ayame Keyboard in Accessibility settings enables the Braille keyboard and a wider variety of input operations.\nYou can also change this setting later.</string>
+    <string name="enable_accessibility_open_button">Open Accessibility Settings</string>
+    <string name="enable_accessibility_skip_button">Go to Ayame Keyboard Settings</string>
     <string name="greeting_morning">Good morning</string>
     <string name="greeting_afternoon">Hello</string>
     <string name="greeting_evening">Good evening</string>
