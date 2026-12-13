@@ -514,9 +514,30 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         val marginEnd: Int,
         val marginBottom: Int,
         val isNightMode: Int,
-        val isFloatingMode: Boolean
+        val isFloatingMode: Boolean,
+        val orientation: Int,
+        val screenWidthDp: Int,
+        val smallestScreenWidthDp: Int
     )
     private var lastRenderConfig: KeyboardRenderConfig? = null
+
+    private fun buildCurrentRenderConfig(config: Configuration = resources.configuration): KeyboardRenderConfig {
+        return KeyboardRenderConfig(
+            isTablet = isTablet == true,
+            themeMode = keyboardThemeMode,
+            seedColor = appPreference.seedColor,
+            tenkeyHeight = tenkeyHeightPreferenceValue ?: 280,
+            tenkeyWidth = tenkeyWidthPreferenceValue ?: 100,
+            marginStart = appPreference.keyboard_margin_start_dp ?: 0,
+            marginEnd = appPreference.keyboard_margin_end_dp ?: 0,
+            marginBottom = appPreference.keyboard_vertical_margin_bottom ?: 0,
+            isNightMode = config.uiMode and Configuration.UI_MODE_NIGHT_MASK,
+            isFloatingMode = isKeyboardFloatingMode == true,
+            orientation = config.orientation,
+            screenWidthDp = config.screenWidthDp,
+            smallestScreenWidthDp = config.smallestScreenWidthDp
+        )
+    }
 
     private var tenkeyHeightLandScapePreferenceValue: Int? = 280
     private var tenkeyWidthLandScapePreferenceValue: Int? = 100
@@ -656,6 +677,9 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
     private var customLayouts: List<CustomKeyboardLayout> = emptyList()
 
     private var currentNightMode: Int = 0
+    private var currentOrientation: Int = Configuration.ORIENTATION_UNDEFINED
+    private var currentScreenWidthDp: Int = Configuration.SCREEN_WIDTH_DP_UNDEFINED
+    private var currentSmallestScreenWidthDp: Int = Configuration.SMALLEST_SCREEN_WIDTH_DP_UNDEFINED
 
     private lateinit var lifecycleRegistry: LifecycleRegistry
 
@@ -1140,6 +1164,9 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         suggestionAdapterFull = SuggestionAdapter()
         shortcutAdapter = ShortcutAdapter()
         currentNightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        currentOrientation = resources.configuration.orientation
+        currentScreenWidthDp = resources.configuration.screenWidthDp
+        currentSmallestScreenWidthDp = resources.configuration.smallestScreenWidthDp
         clipboardManager =
             applicationContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboardManager.addPrimaryClipChangedListener(clipboardListener)
@@ -1249,19 +1276,11 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         }
 
         isTablet = resources.getBoolean(com.kazumaproject.core.R.bool.isTablet)
-        val currentNightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        val currentConfig = KeyboardRenderConfig(
-            isTablet = isTablet == true,
-            themeMode = keyboardThemeMode,
-            seedColor = appPreference.seedColor,
-            tenkeyHeight = tenkeyHeightPreferenceValue ?: 280,
-            tenkeyWidth = tenkeyWidthPreferenceValue ?: 100,
-            marginStart = appPreference.keyboard_margin_start_dp ?: 0,
-            marginEnd = appPreference.keyboard_margin_end_dp ?: 0,
-            marginBottom = appPreference.keyboard_vertical_margin_bottom ?: 0,
-            isNightMode = currentNightMode,
-            isFloatingMode = isKeyboardFloatingMode == true
-        )
+        val currentConfig = buildCurrentRenderConfig()
+        currentNightMode = currentConfig.isNightMode
+        currentOrientation = currentConfig.orientation
+        currentScreenWidthDp = currentConfig.screenWidthDp
+        currentSmallestScreenWidthDp = currentConfig.smallestScreenWidthDp
 
         val shouldReinflate = keyboardContainer == null ||
                 mainLayoutBinding == null ||
@@ -2451,10 +2470,45 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         }
 
         val newNightMode = newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        val newOrientation = newConfig.orientation
+        val newScreenWidthDp = newConfig.screenWidthDp
+        val newSmallestScreenWidthDp = newConfig.smallestScreenWidthDp
 
-        if (newNightMode != currentNightMode) {
-            setupKeyboardView()
+        val isLayoutConfigChanged = newNightMode != currentNightMode ||
+            newOrientation != currentOrientation ||
+            newScreenWidthDp != currentScreenWidthDp ||
+            newSmallestScreenWidthDp != currentSmallestScreenWidthDp
+
+        if (isLayoutConfigChanged) {
+            Timber.d(
+                "onConfigurationChanged: Rebuilding keyboard view " +
+                    "(night=$currentNightMode->$newNightMode, " +
+                    "orientation=$currentOrientation->$newOrientation, " +
+                    "widthDp=$currentScreenWidthDp->$newScreenWidthDp, " +
+                    "swDp=$currentSmallestScreenWidthDp->$newSmallestScreenWidthDp)"
+            )
             currentNightMode = newNightMode
+            currentOrientation = newOrientation
+            currentScreenWidthDp = newScreenWidthDp
+            currentSmallestScreenWidthDp = newSmallestScreenWidthDp
+            isTablet = resources.getBoolean(com.kazumaproject.core.R.bool.isTablet)
+
+            if (keyboardContainer != null) {
+                setupKeyboardView()
+                lastRenderConfig = buildCurrentRenderConfig(newConfig)
+                mainLayoutBinding?.let { mainView ->
+                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.CREATED)) {
+                        scope.coroutineContext.cancelChildren()
+                        startScope(mainView)
+                    }
+                }
+                if (isIMEWindowShown) {
+                    val currentType = keyboardOrder.getOrNull(currentKeyboardOrder) ?: KeyboardType.TENKEY
+                    showKeyboard(currentType, respectNumericInputMode = true)
+                }
+            } else {
+                lastRenderConfig = null
+            }
         }
 
     }
