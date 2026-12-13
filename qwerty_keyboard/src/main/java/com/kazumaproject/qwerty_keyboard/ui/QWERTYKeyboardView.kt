@@ -1086,14 +1086,20 @@ class QWERTYKeyboardView @JvmOverloads constructor(
                 binding.keyKuten.text = "。"
                 binding.keyTouten.text = "、"
                 val isShift = capsLockState.shiftOn || capsLockState.capsLockOn
-                binding.key2.text = if (isShift) "：" else "～"
-                binding.key3.text = if (isShift) "＆" else "…"
-                binding.key4.text = if (isShift) "「" else "（"
-                binding.key5.text = if (isShift) "」" else "）"
-                binding.key6.text = if (isShift) "※" else "！"
-                binding.key7.text = if (isShift) "＜" else "、"
-                binding.key8.text = if (isShift) "＞" else "。"
-                binding.key9.text = if (isShift) "・" else "？"
+                val row4Labels = listOf(
+                    binding.key2 to (if (isShift) "：" else "～"),
+                    binding.key3 to (if (isShift) "＆" else "…"),
+                    binding.key4 to (if (isShift) "「" else "（"),
+                    binding.key5 to (if (isShift) "」" else "）"),
+                    binding.key6 to (if (isShift) "※" else "！"),
+                    binding.key7 to (if (isShift) "＜" else "、"),
+                    binding.key8 to (if (isShift) "＞" else "。"),
+                    binding.key9 to (if (isShift) "・" else "？")
+                )
+                row4Labels.forEach { (button, label) ->
+                    button.text = label
+                    button.contentDescription = label.first().toAccessibilityName()
+                }
             } else {
                 binding.keyKuten.text = "."
                 binding.keyTouten.text = ","
@@ -1104,6 +1110,23 @@ class QWERTYKeyboardView @JvmOverloads constructor(
             binding.keyKuten.text = "."
             binding.keyTouten.text = ","
             binding.key0.text = "Enter"
+            if (mode is QWERTYMode.Default || mode is QWERTYMode.Number) {
+                val isShift = mode is QWERTYMode.Default && (capsLockState.shiftOn || capsLockState.capsLockOn)
+                val row4Labels = listOf(
+                    binding.key2 to (if (isShift) "%" else "@"),
+                    binding.key3 to (if (isShift) "~" else "#"),
+                    binding.key4 to (if (isShift) "&" else "_"),
+                    binding.key5 to (if (isShift) "/" else ":"),
+                    binding.key6 to (if (isShift) "=" else "-"),
+                    binding.key7 to (if (isShift) "+" else ","),
+                    binding.key8 to (if (isShift) "*" else "."),
+                    binding.key9 to (if (isShift) "!" else "?")
+                )
+                row4Labels.forEach { (button, label) ->
+                    button.text = label
+                    button.contentDescription = label.first().toAccessibilityName()
+                }
+            }
         }
         setRomajiEnglishSwitchKeyTextWithStyle(romajiMode)
         setNumberSwitchKeyTextStyle(!isNumberKeysShow)
@@ -1162,6 +1185,7 @@ class QWERTYKeyboardView @JvmOverloads constructor(
         isRomajiKeyboard = false
         _qwertyMode.update { QWERTYMode.Default }
         setRomajiMode(false)
+        updateShiftKeyAppearance()
     }
 
     fun setSpecialKeyVisibility(showCursors: Boolean, showSwitchKey: Boolean, showKutouten: Boolean) {
@@ -1210,8 +1234,9 @@ class QWERTYKeyboardView @JvmOverloads constructor(
 
     fun setRomajiKeyboard(enterKeyText: String) {
         isRomajiKeyboard = true
-        _qwertyMode.update { QWERTYMode.Default } 
+        _qwertyMode.update { QWERTYMode.Default }
         setRomajiMode(true)
+        updateShiftKeyAppearance()
     }
     fun setSpaceKeyText(text: String) { binding.keySpace.text = text }
 

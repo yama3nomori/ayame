@@ -64,4 +64,40 @@ class QWERTYKeyMapTest {
             assertEquals('*', (infoB as QWERTYKeyInfo.QWERTYVariation).tap)
         }
     }
+
+    @Test
+    fun testFourthRowSymbolsEnglishAndRomaji() {
+        val keyMap = QWERTYKeyMap()
+        val row4Keys = listOf(
+            QWERTYKey.QWERTYKey2,
+            QWERTYKey.QWERTYKey3,
+            QWERTYKey.QWERTYKey4,
+            QWERTYKey.QWERTYKey5,
+            QWERTYKey.QWERTYKey6,
+            QWERTYKey.QWERTYKey7,
+            QWERTYKey.QWERTYKey8,
+            QWERTYKey.QWERTYKey9,
+        )
+
+        val expectedEnglish = listOf('@', '#', '_', ':', '-', ',', '.', '?')
+        val expectedEnglishShift = listOf('%', '~', '&', '/', '=', '+', '*', '!')
+        val expectedRomaji = listOf('～', '…', '（', '）', '！', '、', '。', '？')
+        val expectedRomajiShift = listOf('：', '＆', '「', '」', '※', '＜', '＞', '・')
+
+        row4Keys.forEachIndexed { idx, key ->
+            val enDefault = keyMap.getKeyInfoDefault(key) as QWERTYKeyInfo.QWERTYVariation
+            assertEquals(expectedEnglish[idx], enDefault.tap)
+            assertEquals(expectedEnglishShift[idx], enDefault.capChar)
+
+            val enNumber = keyMap.getKeyInfoNumber(key) as QWERTYKeyInfo.QWERTYVariation
+            assertEquals(expectedEnglish[idx], enNumber.tap)
+
+            val jpDefault = keyMap.getKeyInfoDefaultJP(key) as QWERTYKeyInfo.QWERTYVariation
+            assertEquals(expectedRomaji[idx], jpDefault.tap)
+            assertEquals(expectedRomajiShift[idx], jpDefault.capChar)
+
+            val jpNumber = keyMap.getKeyInfoNumberJP(key) as QWERTYKeyInfo.QWERTYVariation
+            assertEquals(expectedRomaji[idx], jpNumber.tap)
+        }
+    }
 }

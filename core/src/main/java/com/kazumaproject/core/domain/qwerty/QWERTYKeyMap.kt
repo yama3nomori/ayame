@@ -170,6 +170,17 @@ class QWERTYKeyMap : QWERTYKeyMapHolder {
 
         QWERTYKey.QWERTYKeyKuten to QWERTYKeyInfo.KeyDot,
         QWERTYKey.QWERTYKeyTouten to QWERTYKeyInfo.KeyComma,
+
+        QWERTYKey.QWERTYKey1 to QWERTYKeyInfo.Key1,
+        QWERTYKey.QWERTYKey2 to QWERTYKeyInfo.KeyAtMark,
+        QWERTYKey.QWERTYKey3 to QWERTYKeyInfo.KeyHash,
+        QWERTYKey.QWERTYKey4 to QWERTYKeyInfo.KeyUnderscore,
+        QWERTYKey.QWERTYKey5 to QWERTYKeyInfo.KeyColon,
+        QWERTYKey.QWERTYKey6 to QWERTYKeyInfo.KeyMinus,
+        QWERTYKey.QWERTYKey7 to QWERTYKeyInfo.KeyComma,
+        QWERTYKey.QWERTYKey8 to QWERTYKeyInfo.KeyDot,
+        QWERTYKey.QWERTYKey9 to QWERTYKeyInfo.KeyQuestion,
+        QWERTYKey.QWERTYKey0 to QWERTYKeyInfo.Key0,
         QWERTYKey.QWERTYKeyApostropheDash to QWERTYKeyInfo.KeyApostrophe,
     )
 
@@ -324,6 +335,17 @@ class QWERTYKeyMap : QWERTYKeyMapHolder {
 
         QWERTYKey.QWERTYKeyKuten to QWERTYKeyInfo.KeyDot,
         QWERTYKey.QWERTYKeyTouten to QWERTYKeyInfo.KeyComma,
+
+        QWERTYKey.QWERTYKey1 to QWERTYKeyInfo.Key1JP,
+        QWERTYKey.QWERTYKey2 to QWERTYKeyInfo.KeyAtMarkJP,
+        QWERTYKey.QWERTYKey3 to QWERTYKeyInfo.KeyTripleDotJP,
+        QWERTYKey.QWERTYKey4 to QWERTYKeyInfo.KeyParenOpenJP,
+        QWERTYKey.QWERTYKey5 to QWERTYKeyInfo.KeyParenCloseJP,
+        QWERTYKey.QWERTYKey6 to QWERTYKeyInfo.KeyExclamationJP,
+        QWERTYKey.QWERTYKey7 to QWERTYKeyInfo.KeyCommaJP,
+        QWERTYKey.QWERTYKey8 to QWERTYKeyInfo.KeyDotJP,
+        QWERTYKey.QWERTYKey9 to QWERTYKeyInfo.KeyQuestionJP,
+        QWERTYKey.QWERTYKey0 to QWERTYKeyInfo.Key0JP,
         QWERTYKey.QWERTYKeyApostropheDash to QWERTYKeyInfo.KeyLongVowel,
     )
 

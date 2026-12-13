@@ -1871,7 +1871,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                     showSwitchKey = qwertyShowIMEButtonPreference ?: true,
                     showKutouten = qwertyShowKutoutenButtonsPreference ?: false
                 )
-                qwertyView.setRomajiEnglishSwitchKeyTextWithStyle(true)
+                qwertyView.setRomajiEnglishSwitchKeyTextWithStyle(qwertyView.getRomajiMode())
                 qwertyView.updateSymbolKeymapState(qwertyShowKeymapSymbolsPreference ?: false)
                 qwertyView.updateNumberKeyState(qwertyShowNumberButtonsPreference ?: false)
                 qwertyView.setPopUpViewState(qwertyShowPopupWindowPreference ?: true)
@@ -1902,7 +1902,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                 if (tenkeyQWERTYSwitchNumber == true && mainView.keyboardView.currentInputMode.value == InputMode.ModeEnglish && keyboardOrder[currentKeyboardOrder] == KeyboardType.TENKEY) {
                     _tenKeyQWERTYMode.update { TenKeyQWERTYMode.TenKeyQWERTY }
                     mainView.qwertyView.setSwitchNumberLayoutKeyVisibility(true)
-                    mainView.qwertyView.setRomajiMode(false)
+                    mainView.qwertyView.resetQWERTYKeyboard()
                     setKeyboardSizeSwitchKeyboard(mainView)
                 }
             }
@@ -7133,7 +7133,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                         _tenKeyQWERTYMode.update { TenKeyQWERTYMode.TenKeyQWERTY }
                         mainLayoutBinding?.let { mainView ->
                             mainView.qwertyView.setSwitchNumberLayoutKeyVisibility(true)
-                            mainView.qwertyView.setRomajiMode(false)
+                            mainView.qwertyView.resetQWERTYKeyboard()
                             if (insertString.isEmpty()) {
                                 setKeyboardSizeSwitchKeyboard(mainView)
                             } else {
@@ -9315,6 +9315,9 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                             }
                             customLayoutDefault.isVisible = false
                             qwertyView.setRomajiEnglishSwitchKeyVisibility(false)
+                            if (qwertyView.getRomajiMode()) {
+                                qwertyView.resetQWERTYKeyboard()
+                            }
                             qwertyView.isVisible = true
                         }
                     }
@@ -13243,7 +13246,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                         if (tenkeyQWERTYSwitchNumber == true) {
                             _tenKeyQWERTYMode.update { TenKeyQWERTYMode.TenKeyQWERTY }
                             mainView.qwertyView.setSwitchNumberLayoutKeyVisibility(true)
-                            mainView.qwertyView.setRomajiMode(false)
+                            mainView.qwertyView.resetQWERTYKeyboard()
                             if (insertString.isEmpty()) {
                                 setKeyboardSizeSwitchKeyboard(mainView)
                             } else {
@@ -16053,6 +16056,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                     }
 
                     InputMode.ModeNumber -> {
+                        mainView.qwertyView.resetQWERTYKeyboard()
                         _tenKeyQWERTYMode.update {
                             TenKeyQWERTYMode.TenKeyQWERTY
                         }
