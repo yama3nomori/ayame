@@ -261,11 +261,13 @@ class KeyboardSelectionFragment : Fragment() {
 
     private fun showAddKeyboardDialog() {
         val isAndroid11OrHigher = GestureAccessibilityHelper.isAndroid11OrHigher()
-        val allKeyboardTypes = KeyboardType.entries.filter {
-            it != KeyboardType.CUSTOM &&
-                    (isAndroid11OrHigher || it != KeyboardType.BRAILLE) &&
-                    (com.kazumaproject.markdownhelperkeyboard.BuildConfig.DEBUG || (it != KeyboardType.TABLET_KANA && it != KeyboardType.AYAME_TABLET_KANA && it != KeyboardType.BRAILLE && it != KeyboardType.TENKEY_BETA && it != KeyboardType.QWERTY_BETA && it != KeyboardType.ROMAJI_BETA))
-        }.toTypedArray()
+        val allKeyboardTypes = com.kazumaproject.markdownhelperkeyboard.setting_activity.KeyboardGestureMappingHelper
+            .getSelectableKeyboardTypes(
+                isAndroid11OrHigher = isAndroid11OrHigher,
+                tenkeyGestureEnabled = appPreferences.tenkey_use_gesture_preference,
+                qwertyGestureEnabled = appPreferences.qwerty_use_gesture_preference,
+                isDebug = com.kazumaproject.markdownhelperkeyboard.BuildConfig.DEBUG
+            ).toTypedArray()
         val currentKeyboards = viewModel.uiState.value.keyboards
         val availableKeyboards = allKeyboardTypes.filter { it !in currentKeyboards }
 
@@ -366,7 +368,7 @@ fun getKeyboardDisplayName(keyboardType: KeyboardType): String {
         KeyboardType.AYAME_NUMERIC -> "アヤメ数字専用キーボード"
         KeyboardType.TABLET_KANA -> "タブレット用かなレイアウト"
         KeyboardType.AYAME_TABLET_KANA -> "アヤメタブレット用かなレイアウト"
-        KeyboardType.BRAILLE -> "点字キーボード(開発中)"
+        KeyboardType.BRAILLE -> "点字キーボード"
         KeyboardType.TENKEY_BETA -> "テンキージェスチャー"
         KeyboardType.QWERTY_BETA -> "英語ジェスチャー"
         KeyboardType.ROMAJI_BETA -> "ローマ字ジェスチャー"

@@ -492,10 +492,20 @@ object AppPreference {
             val type = object : TypeToken<List<KeyboardType>>() {}.type
             val list: List<KeyboardType> = gson.fromJson(json, type) ?: emptyList()
             val isAndroid11OrHigher = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
-            val filtered = list.filter {
+            val baseFiltered = list.filter {
                 it != KeyboardType.CUSTOM &&
                         (isAndroid11OrHigher || it != KeyboardType.BRAILLE) &&
-                        (BuildConfig.DEBUG || (it != KeyboardType.TABLET_KANA && it != KeyboardType.AYAME_TABLET_KANA && it != KeyboardType.BRAILLE && it != KeyboardType.TENKEY_BETA && it != KeyboardType.QWERTY_BETA && it != KeyboardType.ROMAJI_BETA))
+                        (BuildConfig.DEBUG || (it != KeyboardType.TABLET_KANA && it != KeyboardType.AYAME_TABLET_KANA))
+            }
+            val filtered = if (!BuildConfig.DEBUG) {
+                KeyboardGestureMappingHelper.applyGesturePreferences(
+                    order = baseFiltered,
+                    tenkeyGestureEnabled = isAndroid11OrHigher && tenkey_use_gesture_preference,
+                    qwertyGestureEnabled = isAndroid11OrHigher && qwerty_use_gesture_preference,
+                    isDebug = false
+                )
+            } else {
+                baseFiltered
             }
             cachedKeyboardOrder = filtered
             return filtered
@@ -507,6 +517,26 @@ object AppPreference {
                 it.putString(KEYBOARD_ORDER.first, json)
             }
         }
+
+    fun updateKeyboardOrderForTenkeyGesture(enabled: Boolean) {
+        if (BuildConfig.DEBUG) return
+        val updated = KeyboardGestureMappingHelper.replaceTenkeyGesture(
+            order = keyboard_order,
+            enabled = enabled,
+            isDebug = false
+        )
+        keyboard_order = updated
+    }
+
+    fun updateKeyboardOrderForQwertyGesture(enabled: Boolean) {
+        if (BuildConfig.DEBUG) return
+        val updated = KeyboardGestureMappingHelper.replaceQwertyGesture(
+            order = keyboard_order,
+            enabled = enabled,
+            isDebug = false
+        )
+        keyboard_order = updated
+    }
 
     var candidate_tab_order: List<CandidateTab>
         get() {
@@ -1596,8 +1626,11 @@ object AppPreference {
             TENKEY_USE_GESTURE_PREFERENCE.first,
             TENKEY_USE_GESTURE_PREFERENCE.second
         )
-        set(value) = preferences.edit {
-            it.putBoolean(TENKEY_USE_GESTURE_PREFERENCE.first, value)
+        set(value) {
+            cachedKeyboardOrder = null
+            preferences.edit {
+                it.putBoolean(TENKEY_USE_GESTURE_PREFERENCE.first, value)
+            }
         }
 
     var qwerty_use_gesture_preference: Boolean
@@ -1605,8 +1638,11 @@ object AppPreference {
             QWERTY_USE_GESTURE_PREFERENCE.first,
             QWERTY_USE_GESTURE_PREFERENCE.second
         )
-        set(value) = preferences.edit {
-            it.putBoolean(QWERTY_USE_GESTURE_PREFERENCE.first, value)
+        set(value) {
+            cachedKeyboardOrder = null
+            preferences.edit {
+                it.putBoolean(QWERTY_USE_GESTURE_PREFERENCE.first, value)
+            }
         }
 
 }

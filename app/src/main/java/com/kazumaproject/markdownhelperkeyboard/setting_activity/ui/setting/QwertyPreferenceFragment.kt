@@ -7,10 +7,15 @@ import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.SwitchPreferenceCompat
 import com.kazumaproject.markdownhelperkeyboard.R
+import com.kazumaproject.markdownhelperkeyboard.setting_activity.AppPreference
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class QwertyPreferenceFragment : PreferenceFragmentCompat() {
+
+    @Inject
+    lateinit var appPreference: AppPreference
 
     private var pendingEnableGesture = false
 
@@ -53,6 +58,7 @@ class QwertyPreferenceFragment : PreferenceFragmentCompat() {
                     false
                 } else {
                     gestureListPreference?.isVisible = enable
+                    appPreference.updateKeyboardOrderForQwertyGesture(enable)
                     true
                 }
             }
@@ -67,6 +73,7 @@ class QwertyPreferenceFragment : PreferenceFragmentCompat() {
             pendingEnableGesture = false
             if (GestureAccessibilityHelper.isAyameAccessibilityServiceEnabled(requireContext())) {
                 gesturePreference?.isChecked = true
+                appPreference.updateKeyboardOrderForQwertyGesture(true)
             }
         }
         gestureListPreference?.isVisible =

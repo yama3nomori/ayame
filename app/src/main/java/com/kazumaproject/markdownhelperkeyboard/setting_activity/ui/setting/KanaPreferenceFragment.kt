@@ -6,10 +6,15 @@ import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.SwitchPreferenceCompat
 import com.kazumaproject.markdownhelperkeyboard.R
+import com.kazumaproject.markdownhelperkeyboard.setting_activity.AppPreference
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class KanaPreferenceFragment : PreferenceFragmentCompat() {
+
+    @Inject
+    lateinit var appPreference: AppPreference
 
     private var pendingEnableGesture = false
 
@@ -61,6 +66,7 @@ class KanaPreferenceFragment : PreferenceFragmentCompat() {
                     false
                 } else {
                     gestureListPreference?.isVisible = enable
+                    appPreference.updateKeyboardOrderForTenkeyGesture(enable)
                     true
                 }
             }
@@ -75,6 +81,7 @@ class KanaPreferenceFragment : PreferenceFragmentCompat() {
             pendingEnableGesture = false
             if (GestureAccessibilityHelper.isAyameAccessibilityServiceEnabled(requireContext())) {
                 gesturePreference?.isChecked = true
+                appPreference.updateKeyboardOrderForTenkeyGesture(true)
             }
         }
         gestureListPreference?.isVisible =

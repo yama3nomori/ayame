@@ -12,7 +12,6 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.LinearLayoutManager
-import com.kazumaproject.markdownhelperkeyboard.BuildConfig
 import com.kazumaproject.markdownhelperkeyboard.R
 import com.kazumaproject.markdownhelperkeyboard.databinding.FragmentSettingMainBinding
 import com.kazumaproject.markdownhelperkeyboard.ime_service.state.KeyboardType
@@ -90,6 +89,8 @@ class SettingMainFragment : Fragment() {
             if (appPreference.qwerty_use_gesture_preference) {
                 appPreference.qwerty_use_gesture_preference = false
             }
+            appPreference.updateKeyboardOrderForTenkeyGesture(false)
+            appPreference.updateKeyboardOrderForQwertyGesture(false)
             val currentOrder = appPreference.keyboard_order
             if (KeyboardType.BRAILLE in currentOrder) {
                 appPreference.keyboard_order = currentOrder.filter { it != KeyboardType.BRAILLE }
@@ -146,18 +147,16 @@ class SettingMainFragment : Fragment() {
                     actionId = R.id.action_navigation_setting_to_qwertyPreferenceFragment,
                 )
             )
-            if (BuildConfig.DEBUG) {
-                add(
-                    SettingCategory(
-                        iconRes = com.kazumaproject.core.R.drawable.keyboard_24px,
-                        titleRes = R.string.category_braille,
-                        summaryRes = R.string.setting_category_braille_summary,
-                        actionId = R.id.action_navigation_setting_to_braillePreferenceFragment,
-                        isEnabled = isAndroid11OrHigher,
-                        disabledNoteRes = if (isAndroid11OrHigher) null else R.string.android_11_or_higher_required_message,
-                    )
+            add(
+                SettingCategory(
+                    iconRes = com.kazumaproject.core.R.drawable.keyboard_24px,
+                    titleRes = R.string.category_braille,
+                    summaryRes = R.string.setting_category_braille_summary,
+                    actionId = R.id.action_navigation_setting_to_braillePreferenceFragment,
+                    isEnabled = isAndroid11OrHigher,
+                    disabledNoteRes = if (isAndroid11OrHigher) null else R.string.android_11_or_higher_required_message,
                 )
-            }
+            )
             add(
                 SettingCategory(
                     iconRes = com.kazumaproject.core.R.drawable.question_mark_24dp,
