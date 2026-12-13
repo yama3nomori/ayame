@@ -2002,6 +2002,9 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         mainLayoutBinding?.qwertyView?.post {
             mainLayoutBinding?.qwertyView?.syncPassthroughRegion()
         }
+        mainLayoutBinding?.customLayoutDefault?.post {
+            mainLayoutBinding?.customLayoutDefault?.syncPassthroughRegion()
+        }
         pendingKeyboardShowAnnouncement?.let { announcement ->
             pendingKeyboardShowAnnouncement = null
             scheduleKeyboardShowAnnouncement(announcement, delayMs = 250)
@@ -2750,6 +2753,8 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
             mainView.keyboardView.isGestureEnabled = (tenkeyUseGesturePreference == true) || currentKeyboard == KeyboardType.TENKEY_BETA
             mainView.qwertyView.isPassthroughMode = currentKeyboard == KeyboardType.QWERTY_BETA || currentKeyboard == KeyboardType.ROMAJI_BETA
             mainView.qwertyView.isGestureEnabled = (qwertyUseGesturePreference == true) || currentKeyboard == KeyboardType.QWERTY_BETA || currentKeyboard == KeyboardType.ROMAJI_BETA
+            mainView.customLayoutDefault.isPassthroughMode = currentKeyboard == KeyboardType.NUMERIC_BETA
+            mainView.customLayoutDefault.isGestureEnabled = (tenkeyUseGesturePreference == true) || currentKeyboard == KeyboardType.NUMERIC_BETA
             mainView.keyboardView.isAyameMode = currentKeyboard == KeyboardType.AYAME_TENKEY && !isTabletGojuonFallback
             mainView.qwertyView.isAyameMode = currentKeyboard == KeyboardType.AYAME_QWERTY || currentKeyboard == KeyboardType.AYAME_ROMAJI
             mainView.customLayoutDefault.isAyameMode = currentKeyboard == KeyboardType.AYAME_NUMERIC
@@ -4989,6 +4994,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         com.kazumaproject.markdownhelperkeyboard.braille.BraillePassthroughAccessibilityService.onConnectionChanged = {
             mainLayoutBinding?.keyboardView?.onPassthroughServiceStateChanged()
             mainLayoutBinding?.qwertyView?.onPassthroughServiceStateChanged()
+            mainLayoutBinding?.customLayoutDefault?.onPassthroughServiceStateChanged()
         }
         mainView.keyboardView.apply {
             onKeySelected = {
@@ -6341,6 +6347,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                     KeyboardType.TENKEY_BETA -> "テンキージェスチャー"
                     KeyboardType.QWERTY_BETA -> "英語ジェスチャー"
                     KeyboardType.ROMAJI_BETA -> "ローマ字ジェスチャー"
+                    KeyboardType.NUMERIC_BETA -> "数字専用ジェスチャー"
                 }
                 RowItem.Internal(type = type, title = title)
             }
@@ -6452,7 +6459,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                             KeyboardType.CUSTOM -> { /* 任意 */
                             }
 
-                            KeyboardType.NUMERIC, KeyboardType.AYAME_NUMERIC -> {
+                            KeyboardType.NUMERIC, KeyboardType.AYAME_NUMERIC, KeyboardType.NUMERIC_BETA -> {
                                 mainView.keyboardView.setCurrentMode(InputMode.ModeNumber, announce = false)
                             }
 
@@ -6916,6 +6923,8 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
             keyboardView.isGestureEnabled = (tenkeyUseGesturePreference == true) || type == KeyboardType.TENKEY_BETA
             qwertyView.isPassthroughMode = (type == KeyboardType.QWERTY_BETA || type == KeyboardType.ROMAJI_BETA) && !forceNumericLayout
             qwertyView.isGestureEnabled = (qwertyUseGesturePreference == true) || type == KeyboardType.QWERTY_BETA || type == KeyboardType.ROMAJI_BETA
+            customLayoutDefault.isPassthroughMode = type == KeyboardType.NUMERIC_BETA
+            customLayoutDefault.isGestureEnabled = (tenkeyUseGesturePreference == true) || type == KeyboardType.NUMERIC_BETA
             floatingKeyboardBinding?.keyboardViewFloating?.isPassthroughMode = false
             keyboardView.isAyameMode = type == KeyboardType.AYAME_TENKEY && !isTabletGojuonFallback
             floatingKeyboardBinding?.keyboardViewFloating?.isAyameMode = type == KeyboardType.AYAME_TENKEY && !isTabletGojuonFallback
@@ -7046,6 +7055,21 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                     _tenKeyQWERTYMode.update { TenKeyQWERTYMode.Number }
                 }
 
+                KeyboardType.NUMERIC_BETA -> {
+                    customKeyboardMode = KeyboardInputMode.HIRAGANA
+                    customLayoutDefault.isVisible = true
+                    keyboardView.setCurrentMode(InputMode.ModeNumber, announce = false)
+                    customLayoutDefault.isJapaneseMode = false
+                    customLayoutDefault.isNumberMode = true
+                    customLayoutDefault.setKeyboard(KeyboardDefaultLayouts.createNumberLayout())
+                    qwertyView.isVisible = false
+                    keyboardView.isVisible = false
+                    _tenKeyQWERTYMode.update { TenKeyQWERTYMode.Number }
+                    if (isIMEWindowShown) {
+                        customLayoutDefault.post { customLayoutDefault.syncPassthroughRegion() }
+                    }
+                }
+
                 KeyboardType.BRAILLE -> {
                     brailleView.isKatakanaMode = (preInputKatakanaMode == 1 || preInputKatakanaMode == 2)
                     brailleView.isHankakuKatakanaMode = (preInputKatakanaMode == 2)
@@ -7136,14 +7160,26 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
 
     private fun setNumericKeyboardForInputConnection() {
         val isAyameNumeric = appPreference.numeric_keyboard_type == "ayame_numeric"
+        val currentKeyboard = keyboardOrder.getOrNull(currentKeyboardOrder)
+        val enableNumericPassthrough = !isAyameNumeric && (
+            currentKeyboard == KeyboardType.NUMERIC_BETA ||
+                (!com.kazumaproject.markdownhelperkeyboard.BuildConfig.DEBUG &&
+                    tenkeyUseGesturePreference == true &&
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+        )
         mainLayoutBinding?.customLayoutDefault?.apply {
             isAyameMode = isAyameNumeric
+            isPassthroughMode = enableNumericPassthrough
+            isGestureEnabled = (tenkeyUseGesturePreference == true) || enableNumericPassthrough
             isJapaneseMode = false
             isNumberMode = true
             setKeyboard(
                 if (isAyameNumeric) KeyboardDefaultLayouts.createAyameNumberLayout()
                 else KeyboardDefaultLayouts.createNumberLayout()
             )
+            if (enableNumericPassthrough && isIMEWindowShown) {
+                post { syncPassthroughRegion() }
+            }
         }
     }
 
@@ -7394,6 +7430,203 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
             appPreference.getCircularFlickRanges(),
             circularFlickWindowScale ?: 1.0f
         )
+
+        mainView.customLayoutDefault.apply {
+            onPassthroughRegionChanged = { rect ->
+                if (rect != null) {
+                    com.kazumaproject.markdownhelperkeyboard.braille.BraillePassthroughAccessibilityService.updatePassthroughRegion(
+                        Region(rect),
+                        com.kazumaproject.markdownhelperkeyboard.braille.BraillePassthroughAccessibilityService.OWNER_NUMERIC_BETA
+                    )
+                } else {
+                    com.kazumaproject.markdownhelperkeyboard.braille.BraillePassthroughAccessibilityService.clearPassthroughRegion(
+                        com.kazumaproject.markdownhelperkeyboard.braille.BraillePassthroughAccessibilityService.OWNER_NUMERIC_BETA
+                    )
+                }
+            }
+            isPassthroughServiceConnected = {
+                com.kazumaproject.markdownhelperkeyboard.braille.BraillePassthroughAccessibilityService.isServiceConnected()
+            }
+            onUpperAreaExploreMove = { screenX, screenY ->
+                updateUpperAreaExplorationFromTenKey(mainView, screenX, screenY)
+            }
+            onUpperAreaExploreFinish = {
+                finishUpperAreaExplorationFromTenKey()
+            }
+            onPassthroughHoldSwipeListener = object : com.kazumaproject.custom_keyboard.view.FlickKeyboardView.OnPassthroughHoldSwipeListener {
+                override fun onCursorLeft() {
+                    playSoundKeyInput()
+                    vibrateKeyInput()
+                    val insertString = inputString.value
+                    val suggestions = suggestionAdapter?.suggestions ?: emptyList()
+                    if (isHenkan.get()) {
+                        handleDeleteKeyInHenkan(suggestions, insertString)
+                    } else {
+                        handleLeftCursor(GestureType.Tap, insertString)
+                    }
+                }
+
+                override fun onCursorRight() {
+                    playSoundKeyInput()
+                    vibrateKeyInput()
+                    val insertString = inputString.value
+                    val suggestions = suggestionAdapter?.suggestions ?: emptyList()
+                    if (isHenkan.get()) {
+                        handleJapaneseModeSpaceKey(mainView, suggestions, insertString)
+                    } else {
+                        actionInRightKeyPressed(GestureType.Tap, insertString)
+                    }
+                }
+
+                override fun onCursorUp() {
+                    playSoundKeyInput()
+                    vibrateKeyInput()
+                    moveCursorToPrevLineAndReadAloud()
+                }
+
+                override fun onCursorDown() {
+                    playSoundKeyInput()
+                    vibrateKeyInput()
+                    moveCursorToNextLineAndReadAloud()
+                }
+
+                override fun onCursorStartOfLine() {
+                    playSoundKeyInput()
+                    vibrateKeyInput()
+                    moveCursorToStartOfLine()
+                }
+
+                override fun onCursorEndOfLine() {
+                    playSoundKeyInput()
+                    vibrateKeyInput()
+                    moveCursorToEndOfLine()
+                }
+
+                override fun onCursorStartOfText() {
+                    playSoundKeyInput()
+                    vibrateKeyInput()
+                    moveCursorToStartOfText()
+                }
+
+                override fun onCursorEndOfText() {
+                    playSoundKeyInput()
+                    vibrateKeyInput()
+                    moveCursorToEndOfText()
+                }
+
+                override fun onToggleSelectMode() {
+                    playSoundKeyInput()
+                    vibrateKeyInput()
+                    val newSelectMode = !_selectMode.value
+                    if (newSelectMode) {
+                        if (inputString.value.isNotEmpty() || stringInTail.get().isNotEmpty()) {
+                            finishComposingText()
+                            _inputString.update { "" }
+                            stringInTail.set("")
+                        }
+                    }
+                    anchorPos = -1
+                    _selectMode.update { newSelectMode }
+                    val message = if (newSelectMode) "文字選択モード オン" else "文字選択モード オフ"
+                    announceTextForce(message, allowSameText = true)
+                    Toast.makeText(this@IMEService, message, Toast.LENGTH_SHORT).show()
+                }
+
+                override fun onSelectAll() {
+                    playSoundKeyInput()
+                    vibrateKeyInput()
+                    if (inputString.value.isNotEmpty() || stringInTail.get().isNotEmpty()) {
+                        finishComposingText()
+                        _inputString.update { "" }
+                        stringInTail.set("")
+                    }
+                    selectAllText()
+                    val selectedText = getSelectedText(0)?.toString() ?: ""
+                    if (selectedText.isNotEmpty()) {
+                        announceTextForce("全選択 $selectedText", allowSameText = true)
+                    } else {
+                        announceTextForce("全選択", allowSameText = true)
+                    }
+                }
+
+                override fun onCut() {
+                    playSoundKeyInput()
+                    vibrateKeyInput()
+                    if (inputString.value.isNotEmpty() || stringInTail.get().isNotEmpty()) {
+                        finishComposingText()
+                        _inputString.update { "" }
+                        stringInTail.set("")
+                    }
+                    val selectedText = getSelectedText(0)?.toString() ?: ""
+                    if (selectedText.isNotEmpty()) {
+                        cutAction()
+                        anchorPos = -1
+                        announceTextForce("切り取り $selectedText", allowSameText = true)
+                    } else {
+                        announceTextForce("選択範囲がありません", allowSameText = true)
+                    }
+                }
+
+                override fun onCopy() {
+                    playSoundKeyInput()
+                    vibrateKeyInput()
+                    if (inputString.value.isNotEmpty() || stringInTail.get().isNotEmpty()) {
+                        finishComposingText()
+                        _inputString.update { "" }
+                        stringInTail.set("")
+                    }
+                    val selectedText = getSelectedText(0)?.toString() ?: ""
+                    if (selectedText.isNotEmpty()) {
+                        copyAction()
+                        announceTextForce("コピー $selectedText", allowSameText = true)
+                    } else {
+                        announceTextForce("選択範囲がありません", allowSameText = true)
+                    }
+                }
+
+                override fun onPaste() {
+                    playSoundKeyInput()
+                    vibrateKeyInput()
+                    if (inputString.value.isNotEmpty() || stringInTail.get().isNotEmpty()) {
+                        finishComposingText()
+                        _inputString.update { "" }
+                        stringInTail.set("")
+                    }
+                    val clipItem = clipboardUtil.getPrimaryClipContent()
+                    pasteAction()
+                    anchorPos = -1
+                    when (clipItem) {
+                        is ClipboardItem.Text -> {
+                            if (clipItem.text.isNotEmpty()) {
+                                announceTextForce("貼り付け ${clipItem.text}", allowSameText = true)
+                            } else {
+                                announceTextForce("貼り付け", allowSameText = true)
+                            }
+                        }
+                        is ClipboardItem.Image -> {
+                            announceTextForce("画像を貼り付け", allowSameText = true)
+                        }
+                        is ClipboardItem.Empty -> {
+                            announceTextForce("クリップボードが空です", allowSameText = true)
+                        }
+                    }
+                }
+
+                override fun onShowGestureList() {
+                    playSoundKeyInput()
+                    vibrateKeyInput()
+                    announceTextForce(getString(R.string.braille_gesture_list_title), allowSameText = true)
+                    launchSettingsActivity("tenkey_gesture_list_request")
+                }
+            }
+            setOnShowGestureListListener {
+                playSoundKeyInput()
+                vibrateKeyInput()
+                announceTextForce(getString(R.string.braille_gesture_list_title), allowSameText = true)
+                launchSettingsActivity("tenkey_gesture_list_request")
+            }
+            onPassthroughServiceStateChanged()
+        }
 
         mainView.customLayoutDefault.setOnKeyboardActionListener(object :
             com.kazumaproject.custom_keyboard.view.FlickKeyboardView.OnKeyboardActionListener {
@@ -9972,6 +10205,9 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         if (isIMEWindowShown && mainView.qwertyView.isVisible && mainView.qwertyView.isPassthroughMode) {
             mainView.qwertyView.post { mainView.qwertyView.syncPassthroughRegion() }
         }
+        if (isIMEWindowShown && mainView.customLayoutDefault.isVisible && mainView.customLayoutDefault.isPassthroughMode) {
+            mainView.customLayoutDefault.post { mainView.customLayoutDefault.syncPassthroughRegion() }
+        }
     }
 
     /**
@@ -10227,6 +10463,9 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         }
         if (isIMEWindowShown && mainView.qwertyView.isVisible && mainView.qwertyView.isPassthroughMode) {
             mainView.qwertyView.post { mainView.qwertyView.syncPassthroughRegion() }
+        }
+        if (isIMEWindowShown && mainView.customLayoutDefault.isVisible && mainView.customLayoutDefault.isPassthroughMode) {
+            mainView.customLayoutDefault.post { mainView.customLayoutDefault.syncPassthroughRegion() }
         }
     }
 
@@ -11069,6 +11308,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                 KeyboardType.TENKEY_BETA -> _tenKeyQWERTYMode.update { TenKeyQWERTYMode.Default }
                 KeyboardType.QWERTY_BETA -> _tenKeyQWERTYMode.update { TenKeyQWERTYMode.TenKeyQWERTY }
                 KeyboardType.ROMAJI_BETA -> _tenKeyQWERTYMode.update { TenKeyQWERTYMode.TenKeyQWERTYRomaji }
+                KeyboardType.NUMERIC_BETA -> _tenKeyQWERTYMode.update { TenKeyQWERTYMode.Number }
             }
         }
     }
@@ -15951,7 +16191,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
 
             KeyboardType.CUSTOM -> {}
 
-            KeyboardType.NUMERIC, KeyboardType.AYAME_NUMERIC -> {
+            KeyboardType.NUMERIC, KeyboardType.AYAME_NUMERIC, KeyboardType.NUMERIC_BETA -> {
                 mainLayoutBinding?.keyboardView?.setCurrentMode(InputMode.ModeNumber, announce = false)
             }
 

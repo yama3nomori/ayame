@@ -328,6 +328,16 @@ class KeyboardAnnouncementHelperTest {
         )
         assertEquals("数字専用キーボード", descNumKey)
 
+        // 数字専用ジェスチャー
+        val descNumBetaKey = KeyboardAnnouncementHelper.getKeyboardAnnouncement(
+            type = KeyboardType.NUMERIC_BETA,
+            tenkeyInputMode = InputMode.ModeJapanese,
+            preInputKatakanaMode = 0,
+            isTenKeyCapsLock = false,
+            isQwertyCapsLock = false
+        )
+        assertEquals("数字専用ジェスチャー", descNumBetaKey)
+
         // タブレット用かなレイアウト
         val descTabletKana = KeyboardAnnouncementHelper.getKeyboardAnnouncement(
             type = KeyboardType.TABLET_KANA,

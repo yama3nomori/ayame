@@ -19,6 +19,7 @@ class BraillePassthroughAccessibilityService : AccessibilityService() {
         const val OWNER_BRAILLE = "braille"
         const val OWNER_TENKEY_BETA = "tenkey_beta"
         const val OWNER_QWERTY_BETA = "qwerty_beta"
+        const val OWNER_NUMERIC_BETA = "numeric_beta"
 
         @Volatile
         private var instance: BraillePassthroughAccessibilityService? = null

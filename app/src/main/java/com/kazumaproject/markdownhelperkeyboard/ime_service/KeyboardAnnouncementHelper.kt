@@ -49,6 +49,7 @@ object KeyboardAnnouncementHelper {
             KeyboardType.CUSTOM -> "カスタム"
             KeyboardType.NUMERIC -> "数字専用キーボード"
             KeyboardType.AYAME_NUMERIC -> "アヤメ数字専用キーボード"
+            KeyboardType.NUMERIC_BETA -> "数字専用ジェスチャー"
             KeyboardType.TABLET_KANA -> "タブレット用かなレイアウト"
             KeyboardType.AYAME_TABLET_KANA -> "アヤメタブレット用かなレイアウト"
             KeyboardType.TENKEY_BETA -> {

@@ -9,13 +9,14 @@ import org.junit.Test
 class KeyboardGestureMappingHelperTest {
 
     @Test
-    fun release_tenkeyGestureOn_replacesTenkeyOnly() {
+    fun release_tenkeyGestureOn_replacesTenkeyAndNumeric() {
         val initial = listOf(
             KeyboardType.TENKEY,
             KeyboardType.AYAME_TENKEY,
             KeyboardType.QWERTY,
             KeyboardType.ROMAJI,
-            KeyboardType.NUMERIC
+            KeyboardType.NUMERIC,
+            KeyboardType.AYAME_NUMERIC
         )
         val result = KeyboardGestureMappingHelper.replaceTenkeyGesture(
             order = initial,
@@ -28,19 +29,22 @@ class KeyboardGestureMappingHelperTest {
                 KeyboardType.AYAME_TENKEY,
                 KeyboardType.QWERTY,
                 KeyboardType.ROMAJI,
-                KeyboardType.NUMERIC
+                KeyboardType.NUMERIC_BETA,
+                KeyboardType.AYAME_NUMERIC
             ),
             result
         )
     }
 
     @Test
-    fun release_tenkeyGestureOff_restoresTenkeyOnly() {
+    fun release_tenkeyGestureOff_restoresTenkeyAndNumeric() {
         val initial = listOf(
             KeyboardType.TENKEY_BETA,
             KeyboardType.AYAME_TENKEY,
             KeyboardType.QWERTY_BETA,
-            KeyboardType.ROMAJI_BETA
+            KeyboardType.ROMAJI_BETA,
+            KeyboardType.NUMERIC_BETA,
+            KeyboardType.AYAME_NUMERIC
         )
         val result = KeyboardGestureMappingHelper.replaceTenkeyGesture(
             order = initial,
@@ -52,7 +56,9 @@ class KeyboardGestureMappingHelperTest {
                 KeyboardType.TENKEY,
                 KeyboardType.AYAME_TENKEY,
                 KeyboardType.QWERTY_BETA,
-                KeyboardType.ROMAJI_BETA
+                KeyboardType.ROMAJI_BETA,
+                KeyboardType.NUMERIC,
+                KeyboardType.AYAME_NUMERIC
             ),
             result
         )
@@ -114,9 +120,11 @@ class KeyboardGestureMappingHelperTest {
     fun debug_doesNotReplaceAnyKeyboards() {
         val initial = listOf(
             KeyboardType.TENKEY,
+            KeyboardType.NUMERIC,
             KeyboardType.QWERTY,
             KeyboardType.ROMAJI,
             KeyboardType.TENKEY_BETA,
+            KeyboardType.NUMERIC_BETA,
             KeyboardType.QWERTY_BETA,
             KeyboardType.ROMAJI_BETA
         )
@@ -149,14 +157,24 @@ class KeyboardGestureMappingHelperTest {
 
     @Test
     fun release_deduplicatesWhenBothExist() {
-        val initial = listOf(KeyboardType.TENKEY, KeyboardType.TENKEY_BETA, KeyboardType.QWERTY, KeyboardType.QWERTY_BETA)
+        val initial = listOf(
+            KeyboardType.TENKEY,
+            KeyboardType.TENKEY_BETA,
+            KeyboardType.NUMERIC,
+            KeyboardType.NUMERIC_BETA,
+            KeyboardType.QWERTY,
+            KeyboardType.QWERTY_BETA
+        )
         val result = KeyboardGestureMappingHelper.applyGesturePreferences(
             order = initial,
             tenkeyGestureEnabled = true,
             qwertyGestureEnabled = false,
             isDebug = false
         )
-        assertEquals(listOf(KeyboardType.TENKEY_BETA, KeyboardType.QWERTY), result)
+        assertEquals(
+            listOf(KeyboardType.TENKEY_BETA, KeyboardType.NUMERIC_BETA, KeyboardType.QWERTY),
+            result
+        )
     }
 
     @Test
@@ -168,10 +186,13 @@ class KeyboardGestureMappingHelperTest {
             isDebug = false
         )
         assertTrue(KeyboardType.TENKEY_BETA in releaseBothOn)
+        assertTrue(KeyboardType.NUMERIC_BETA in releaseBothOn)
         assertTrue(KeyboardType.QWERTY_BETA in releaseBothOn)
         assertTrue(KeyboardType.ROMAJI_BETA in releaseBothOn)
         assertTrue(KeyboardType.BRAILLE in releaseBothOn)
+        assertTrue(KeyboardType.AYAME_NUMERIC in releaseBothOn)
         assertFalse(KeyboardType.TENKEY in releaseBothOn)
+        assertFalse(KeyboardType.NUMERIC in releaseBothOn)
         assertFalse(KeyboardType.QWERTY in releaseBothOn)
         assertFalse(KeyboardType.ROMAJI in releaseBothOn)
         assertFalse(KeyboardType.TABLET_KANA in releaseBothOn)
@@ -184,10 +205,13 @@ class KeyboardGestureMappingHelperTest {
             isDebug = false
         )
         assertTrue(KeyboardType.TENKEY in releaseBothOff)
+        assertTrue(KeyboardType.NUMERIC in releaseBothOff)
         assertTrue(KeyboardType.QWERTY in releaseBothOff)
         assertTrue(KeyboardType.ROMAJI in releaseBothOff)
         assertTrue(KeyboardType.BRAILLE in releaseBothOff)
+        assertTrue(KeyboardType.AYAME_NUMERIC in releaseBothOff)
         assertFalse(KeyboardType.TENKEY_BETA in releaseBothOff)
+        assertFalse(KeyboardType.NUMERIC_BETA in releaseBothOff)
         assertFalse(KeyboardType.QWERTY_BETA in releaseBothOff)
         assertFalse(KeyboardType.ROMAJI_BETA in releaseBothOff)
         assertFalse(KeyboardType.TABLET_KANA in releaseBothOff)
@@ -200,9 +224,11 @@ class KeyboardGestureMappingHelperTest {
             isDebug = false
         )
         assertTrue(KeyboardType.TENKEY in releasePreAndroid11)
+        assertTrue(KeyboardType.NUMERIC in releasePreAndroid11)
         assertTrue(KeyboardType.QWERTY in releasePreAndroid11)
         assertTrue(KeyboardType.ROMAJI in releasePreAndroid11)
         assertFalse(KeyboardType.TENKEY_BETA in releasePreAndroid11)
+        assertFalse(KeyboardType.NUMERIC_BETA in releasePreAndroid11)
         assertFalse(KeyboardType.QWERTY_BETA in releasePreAndroid11)
         assertFalse(KeyboardType.ROMAJI_BETA in releasePreAndroid11)
         assertFalse(KeyboardType.BRAILLE in releasePreAndroid11)
@@ -217,6 +243,8 @@ class KeyboardGestureMappingHelperTest {
         )
         assertTrue(KeyboardType.TENKEY in debugTypes)
         assertTrue(KeyboardType.TENKEY_BETA in debugTypes)
+        assertTrue(KeyboardType.NUMERIC in debugTypes)
+        assertTrue(KeyboardType.NUMERIC_BETA in debugTypes)
         assertTrue(KeyboardType.QWERTY in debugTypes)
         assertTrue(KeyboardType.QWERTY_BETA in debugTypes)
         assertTrue(KeyboardType.ROMAJI in debugTypes)

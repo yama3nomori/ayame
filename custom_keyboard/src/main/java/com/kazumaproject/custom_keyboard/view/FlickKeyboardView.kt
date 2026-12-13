@@ -8,6 +8,7 @@ import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
+import android.os.Build
 import android.text.Spannable
 import android.text.SpannableString
 import android.text.style.AbsoluteSizeSpan
@@ -227,9 +228,293 @@ class FlickKeyboardView @JvmOverloads constructor(
     
     // デバッグ用: 最初の1回だけTalkBackの状態を通知
     // private var hasAnnouncedTalkBackStatus = false
-    
+
+    interface OnPassthroughHoldSwipeListener {
+        fun onCursorLeft()
+        fun onCursorRight()
+        fun onCursorUp()
+        fun onCursorDown()
+        fun onCursorStartOfLine()
+        fun onCursorEndOfLine()
+        fun onCursorStartOfText()
+        fun onCursorEndOfText()
+        fun onToggleSelectMode()
+        fun onSelectAll()
+        fun onCut()
+        fun onCopy()
+        fun onPaste()
+        fun onShowGestureList()
+    }
+
+    var isGestureEnabled: Boolean = false
+    var onPassthroughRegionChanged: ((Rect?) -> Unit)? = null
+    var isPassthroughServiceConnected: (() -> Boolean)? = null
+    var onUpperAreaExploreMove: ((Float, Float) -> Unit)? = null
+    var onUpperAreaExploreFinish: (() -> Unit)? = null
+    var onPassthroughHoldSwipeListener: OnPassthroughHoldSwipeListener? = null
+    private var onShowGestureListListener: (() -> Unit)? = null
+
+    fun setOnShowGestureListListener(listener: (() -> Unit)?) {
+        this.onShowGestureListListener = listener
+    }
+
+    private data class SecondaryPointerState(
+        val pointerId: Int,
+        val startX: Float,
+        val startY: Float,
+        var lastX: Float,
+        var lastY: Float
+    )
+
+    private var passthroughActivePointerId: Int = MotionEvent.INVALID_POINTER_ID
+    private val passthroughSecondaryPointers = LinkedHashMap<Int, SecondaryPointerState>()
+    private var maxSecondaryCountInBatch: Int = 0
+    private var hadAnchorBeforeSecondaryUp: Boolean = false
+    private var savedAnchorViewForSecondary: View? = null
+    private var anchorRefX: Float = 0f
+    private var anchorRefY: Float = 0f
+    private var isCurrentHoldSwipeHoldExecuted: Boolean = false
+    private var isHoldThenHoldExecuted: Boolean = false
+    private var isHoldTwoFingerSwipeExecuted: Boolean = false
+    private var isFourFingerSwipeExecuted: Boolean = false
+    private var pendingHoldSwipeHoldDir: Int = 0
+    private var holdSwipeHoldAnchorX: Float = 0f
+    private var holdSwipeHoldAnchorY: Float = 0f
+    private var hasSplitTapInputOccurred: Boolean = false
+    private var isExploringUpperArea: Boolean = false
+
+    private var fourFingerStartY: Float = 0f
+    private var fourFingerStartX: Float = 0f
+    private var isTrackingFourFingerSwipe: Boolean = false
+
+    private val holdSwipeThresholdPx: Float = 40f * context.resources.displayMetrics.density
+    private val holdSwipeHoldMoveSlopPx: Float = 12f * context.resources.displayMetrics.density
+    private val holdSwipeHoldTimeoutMs: Long = 400L
+
+    private var announceTextRunnable: Runnable? = null
+
+    private val holdThenHoldRunnable = Runnable {
+        if (passthroughActivePointerId != MotionEvent.INVALID_POINTER_ID &&
+            passthroughSecondaryPointers.size == 1 &&
+            !hadAnchorBeforeSecondaryUp &&
+            !isExploringUpperArea &&
+            !isCurrentHoldSwipeHoldExecuted &&
+            !isHoldThenHoldExecuted &&
+            !isHoldTwoFingerSwipeExecuted
+        ) {
+            val sec = passthroughSecondaryPointers.values.first()
+            val dx = sec.lastX - sec.startX
+            val dy = sec.lastY - sec.startY
+            if (abs(dx) <= holdSwipeThresholdPx && abs(dy) <= holdSwipeThresholdPx) {
+                isHoldThenHoldExecuted = true
+                hasSplitTapInputOccurred = true
+                resetHoverDragStates()
+                announceTextRunnable?.let { removeCallbacks(it) }
+                onPassthroughHoldSwipeListener?.onToggleSelectMode()
+            }
+        }
+    }
+
+    private val holdAndSwipeHoldRunnable = Runnable {
+        if (passthroughActivePointerId != MotionEvent.INVALID_POINTER_ID &&
+            passthroughSecondaryPointers.size == 1 &&
+            !hadAnchorBeforeSecondaryUp &&
+            !isExploringUpperArea &&
+            !isCurrentHoldSwipeHoldExecuted &&
+            !isHoldThenHoldExecuted &&
+            !isHoldTwoFingerSwipeExecuted
+        ) {
+            val sec = passthroughSecondaryPointers.values.first()
+            val dx = sec.lastX - sec.startX
+            val dy = sec.lastY - sec.startY
+            if (abs(dx) > holdSwipeThresholdPx || abs(dy) > holdSwipeThresholdPx) {
+                isCurrentHoldSwipeHoldExecuted = true
+                hasSplitTapInputOccurred = true
+                pendingHoldSwipeHoldDir = 0
+                resetHoverDragStates()
+                announceTextRunnable?.let { removeCallbacks(it) }
+                if (abs(dx) > abs(dy)) {
+                    if (dx < -holdSwipeThresholdPx) {
+                        onPassthroughHoldSwipeListener?.onCursorStartOfLine()
+                    } else if (dx > holdSwipeThresholdPx) {
+                        onPassthroughHoldSwipeListener?.onCursorEndOfLine()
+                    }
+                } else {
+                    if (dy < -holdSwipeThresholdPx) {
+                        onPassthroughHoldSwipeListener?.onCursorStartOfText()
+                    } else if (dy > holdSwipeThresholdPx) {
+                        onPassthroughHoldSwipeListener?.onCursorEndOfText()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun cancelHoldThenHold() {
+        removeCallbacks(holdThenHoldRunnable)
+    }
+
+    private fun cancelHoldAndSwipeHold() {
+        pendingHoldSwipeHoldDir = 0
+        removeCallbacks(holdAndSwipeHoldRunnable)
+    }
+
+    private fun performHoldSwipeCursor(dx: Float, dy: Float) {
+        hasSplitTapInputOccurred = true
+        resetHoverDragStates()
+        announceTextRunnable?.let { removeCallbacks(it) }
+        if (abs(dx) > abs(dy)) {
+            if (dx < -holdSwipeThresholdPx) {
+                onPassthroughHoldSwipeListener?.onCursorLeft()
+            } else if (dx > holdSwipeThresholdPx) {
+                onPassthroughHoldSwipeListener?.onCursorRight()
+            }
+        } else {
+            if (dy > holdSwipeThresholdPx) {
+                onPassthroughHoldSwipeListener?.onCursorDown()
+            } else if (dy < -holdSwipeThresholdPx) {
+                onPassthroughHoldSwipeListener?.onCursorUp()
+            }
+        }
+    }
+
+    private fun performHoldTwoFingerSwipe(dx: Float, dy: Float) {
+        hasSplitTapInputOccurred = true
+        resetHoverDragStates()
+        announceTextRunnable?.let { removeCallbacks(it) }
+        if (abs(dx) > abs(dy)) {
+            if (dx < -holdSwipeThresholdPx) {
+                onPassthroughHoldSwipeListener?.onSelectAll()
+            } else if (dx > holdSwipeThresholdPx) {
+                onPassthroughHoldSwipeListener?.onPaste()
+            }
+        } else {
+            if (dy < -holdSwipeThresholdPx) {
+                onPassthroughHoldSwipeListener?.onCut()
+            } else if (dy > holdSwipeThresholdPx) {
+                onPassthroughHoldSwipeListener?.onCopy()
+            }
+        }
+    }
+
+    private fun performSplitTapInput() {
+        if (isExploringUpperArea) return
+        val targetView = lastHoverTarget ?: return
+        announceTextRunnable?.let { removeCallbacks(it) }
+        hasSplitTapInputOccurred = true
+        resetHoverDragStates()
+        handleKeyClick(targetView)
+    }
+
+    var isPassthroughMode: Boolean = false
+        set(value) {
+            val changed = field != value
+            field = value
+            if (changed) {
+                resetPassthroughExploreState()
+                updateSystemGestureExclusion()
+                setupAccessibility()
+                if (value) {
+                    post { syncPassthroughRegion() }
+                } else {
+                    onPassthroughRegionChanged?.invoke(null)
+                }
+            } else if (value) {
+                post { syncPassthroughRegion() }
+            }
+        }
+
+    fun isPassthroughActive(): Boolean {
+        return isPassthroughMode &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+            (isPassthroughServiceConnected?.invoke() == true)
+    }
+
+    fun onPassthroughServiceStateChanged() {
+        if (!isPassthroughMode) return
+        setupAccessibility()
+        syncPassthroughRegion()
+    }
+
+    fun syncPassthroughRegion() {
+        if (!isPassthroughMode) return
+        if (!isShown || visibility != View.VISIBLE || windowVisibility != View.VISIBLE || width <= 0 || height <= 0) {
+            onPassthroughRegionChanged?.invoke(null)
+            return
+        }
+        val loc = IntArray(2)
+        getLocationOnScreen(loc)
+        onPassthroughRegionChanged?.invoke(
+            Rect(loc[0], loc[1], loc[0] + width, loc[1] + height)
+        )
+    }
+
+    private fun updateSystemGestureExclusion() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            systemGestureExclusionRects = if (isPassthroughMode && width > 0 && height > 0) {
+                listOf(Rect(0, 0, width, height))
+            } else {
+                emptyList()
+            }
+        }
+    }
+
+    private fun setPressedKeyVisual(targetView: View?) {
+        for (i in 0 until childCount) {
+            val child = getChildAt(i)
+            child.isPressed = (child == targetView)
+        }
+    }
+
+    private fun resetPassthroughExploreState() {
+        cancelHoldAndSwipeHold()
+        cancelHoldThenHold()
+        announceTextRunnable?.let { removeCallbacks(it) }
+        if (isExploringUpperArea) {
+            onUpperAreaExploreFinish?.invoke()
+            isExploringUpperArea = false
+        }
+        passthroughActivePointerId = MotionEvent.INVALID_POINTER_ID
+        passthroughSecondaryPointers.clear()
+        maxSecondaryCountInBatch = 0
+        hadAnchorBeforeSecondaryUp = false
+        savedAnchorViewForSecondary = null
+        isCurrentHoldSwipeHoldExecuted = false
+        isHoldThenHoldExecuted = false
+        isHoldTwoFingerSwipeExecuted = false
+        isFourFingerSwipeExecuted = false
+        hasSplitTapInputOccurred = false
+        hoverVelocityTracker?.recycle()
+        hoverVelocityTracker = null
+        resetHoverDragStates()
+        setPressedKeyVisual(null)
+        lastHoverTarget = null
+        hoverCurrentLabel = null
+        isHoverDragActive = false
+        wasFlickingGesture = false
+    }
+
+    private fun isAnySpecialKeyDragging(): Boolean {
+        return isHoverDraggingRightCursor || isHoverDraggingLeftCursor ||
+            isHoverDraggingDeleteKey || isHoverDraggingReadAloudKey
+    }
+
     /** Mark key Views as important for accessibility so TalkBack can find them via swiping. **/
     private fun setupAccessibility() {
+        if (isPassthroughActive()) {
+            this.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            this.isFocusable = false
+            this.isClickable = false
+            for (i in 0 until childCount) {
+                val child = getChildAt(i)
+                child.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                child.isFocusable = false
+                child.isClickable = false
+                child.setOnClickListener(null)
+                ViewCompat.setAccessibilityDelegate(child, null)
+            }
+            return
+        }
         // 親ビュー自体の設定: TalkBackの対象にするが、背景自体のフォーカスは避ける
         this.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         this.isFocusable = false
@@ -420,6 +705,9 @@ class FlickKeyboardView @JvmOverloads constructor(
             this.addView(keyView)
         }
         setupAccessibility()
+        if (isPassthroughMode) {
+            post { syncPassthroughRegion() }
+        }
     }
 
     /**
@@ -1586,111 +1874,119 @@ class FlickKeyboardView @JvmOverloads constructor(
         val announcement = buildKeyAnnouncement(keyData)
         view.contentDescription = announcement
 
-        // TalkBack対応: 各キーをアクセシビリティ対象にする
-        view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
-        view.isFocusable = true
-        
-        // TalkBackのダブルタップおよび通常ダブルタップを有効にするために常にクリック可能にしてリスナーを設定する
-        view.isClickable = true
-        view.setOnClickListener {
-            if (isAyameMode) {
-                if (isTouchExplorationEnabled()) {
-                    handleKeyClick(view)
-                } else {
-                    val currentTime = android.os.SystemClock.uptimeMillis()
-                    if (view == lastClickedKeyView && currentTime - lastClickedTime < 500) {
+        if (isPassthroughActive()) {
+            view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            view.isFocusable = false
+            view.isClickable = false
+            view.setOnClickListener(null)
+            ViewCompat.setAccessibilityDelegate(view, null)
+        } else {
+            // TalkBack対応: 各キーをアクセシビリティ対象にする
+            view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            view.isFocusable = true
+            
+            // TalkBackのダブルタップおよび通常ダブルタップを有効にするために常にクリック可能にしてリスナーを設定する
+            view.isClickable = true
+            view.setOnClickListener {
+                if (isAyameMode) {
+                    if (isTouchExplorationEnabled()) {
                         handleKeyClick(view)
-                        lastClickedKeyView = null
-                        lastClickedTime = 0L
                     } else {
-                        lastClickedKeyView = view
-                        lastClickedTime = currentTime
-                        onKeySelected?.invoke()
-                    }
-                }
-            }
-        }
-
-        // TenKey.kt と同様のアクセシビリティデリゲートを設定
-        ViewCompat.setAccessibilityDelegate(view, object : AccessibilityDelegateCompat() {
-            override fun sendAccessibilityEvent(host: View, eventType: Int) {
-                super.sendAccessibilityEvent(host, eventType)
-                if (eventType == AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED || eventType == AccessibilityEvent.TYPE_VIEW_HOVER_ENTER) {
-                    val now = android.os.SystemClock.uptimeMillis()
-                    if (host != lastAccessibilitySelectedView || now - lastAccessibilitySelectedTime > 150) {
-                        lastAccessibilitySelectedView = host
-                        lastAccessibilitySelectedTime = now
-                        onKeySelected?.invoke()
+                        val currentTime = android.os.SystemClock.uptimeMillis()
+                        if (view == lastClickedKeyView && currentTime - lastClickedTime < 500) {
+                            handleKeyClick(view)
+                            lastClickedKeyView = null
+                            lastClickedTime = 0L
+                        } else {
+                            lastClickedKeyView = view
+                            lastClickedTime = currentTime
+                            onKeySelected?.invoke()
+                        }
                     }
                 }
             }
 
-            override fun onInitializeAccessibilityNodeInfo(
-                host: View,
-                info: AccessibilityNodeInfoCompat
-            ) {
-                super.onInitializeAccessibilityNodeInfo(host, info)
-                
-                if (announcement.isNotEmpty()) {
-                    info.text = announcement
-                    info.contentDescription = announcement
+            // TenKey.kt と同様のアクセシビリティデリゲートを設定
+            ViewCompat.setAccessibilityDelegate(view, object : AccessibilityDelegateCompat() {
+                override fun sendAccessibilityEvent(host: View, eventType: Int) {
+                    super.sendAccessibilityEvent(host, eventType)
+                    if (eventType == AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED || eventType == AccessibilityEvent.TYPE_VIEW_HOVER_ENTER) {
+                        val now = android.os.SystemClock.uptimeMillis()
+                        if (host != lastAccessibilitySelectedView || now - lastAccessibilitySelectedTime > 150) {
+                            lastAccessibilitySelectedView = host
+                            lastAccessibilitySelectedTime = now
+                            onKeySelected?.invoke()
+                        }
+                    }
                 }
-                
-                // クラス名を空にし、役割記述をゼロ幅スペースにすることで「ボタン」の読み込みを完全に阻止する
-                info.className = ""
-                info.roleDescription = "\u200B"
 
-                if (isTouchExplorationEnabled() && isAyameMode) {
-                    // クラス名をButtonにし、Clickable, LongClickableを有効化（TenKey.ktと同様）
-                    info.className = "android.widget.Button"
-                    info.isClickable = true
-                    info.isLongClickable = true
+                override fun onInitializeAccessibilityNodeInfo(
+                    host: View,
+                    info: AccessibilityNodeInfoCompat
+                ) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    
+                    if (announcement.isNotEmpty()) {
+                        info.text = announcement
+                        info.contentDescription = announcement
+                    }
+                    
+                    // クラス名を空にし、役割記述をゼロ幅スペースにすることで「ボタン」の読み込みを完全に阻止する
+                    info.className = ""
+                    info.roleDescription = "\u200B"
 
-                    val flickActionMap = (currentLayout?.flickKeyMaps?.get(keyData.label)
-                        ?: keyData.keyId?.let { currentLayout?.flickKeyMaps?.get(it) })?.firstOrNull()
-                    if (flickActionMap != null) {
-                        flickActionMap.forEach { (direction, flickAction) ->
-                            if (direction != FlickDirection.TAP) {
-                                val actionId = getAccessibilityActionId(direction)
-                                val actionLabel = getAccessibilityActionLabel(direction, flickAction)
-                                if (actionId != null && actionLabel != null) {
-                                    info.addAction(AccessibilityNodeInfoCompat.AccessibilityActionCompat(actionId, actionLabel))
+                    if (isTouchExplorationEnabled() && isAyameMode) {
+                        // クラス名をButtonにし、Clickable, LongClickableを有効化（TenKey.ktと同様）
+                        info.className = "android.widget.Button"
+                        info.isClickable = true
+                        info.isLongClickable = true
+
+                        val flickActionMap = (currentLayout?.flickKeyMaps?.get(keyData.label)
+                            ?: keyData.keyId?.let { currentLayout?.flickKeyMaps?.get(it) })?.firstOrNull()
+                        if (flickActionMap != null) {
+                            flickActionMap.forEach { (direction, flickAction) ->
+                                if (direction != FlickDirection.TAP) {
+                                    val actionId = getAccessibilityActionId(direction)
+                                    val actionLabel = getAccessibilityActionLabel(direction, flickAction)
+                                    if (actionId != null && actionLabel != null) {
+                                        info.addAction(AccessibilityNodeInfoCompat.AccessibilityActionCompat(actionId, actionLabel))
+                                    }
                                 }
                             }
                         }
+                    } else {
+                        info.isClickable = false
+                        info.isLongClickable = false
+                        info.removeAction(AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK)
+                        info.removeAction(AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_LONG_CLICK)
                     }
-                } else {
-                    info.isClickable = false
-                    info.isLongClickable = false
-                    info.removeAction(AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK)
-                    info.removeAction(AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_LONG_CLICK)
                 }
-            }
 
-            override fun performAccessibilityAction(
-                host: View,
-                action: Int,
-                args: android.os.Bundle?
-            ): Boolean {
-                if (isTouchExplorationEnabled()) {
-                    val direction = getFlickDirectionFromActionId(action)
-                    if (direction != null) {
-                        val flickActionMap = (currentLayout?.flickKeyMaps?.get(keyData.label)
-                            ?: keyData.keyId?.let { currentLayout?.flickKeyMaps?.get(it) })?.firstOrNull()
-                        val flickAction = flickActionMap?.get(direction) ?: when (direction) {
-                            FlickDirection.UP_LEFT -> flickActionMap?.get(FlickDirection.UP_LEFT_FAR)
-                            FlickDirection.UP_RIGHT -> flickActionMap?.get(FlickDirection.UP_RIGHT_FAR)
-                            else -> null
-                        }
-                        if (flickAction != null) {
-                            triggerFlickAction(flickAction, view)
-                            return true
+                override fun performAccessibilityAction(
+                    host: View,
+                    action: Int,
+                    args: android.os.Bundle?
+                ): Boolean {
+                    if (isTouchExplorationEnabled()) {
+                        val direction = getFlickDirectionFromActionId(action)
+                        if (direction != null) {
+                            val flickActionMap = (currentLayout?.flickKeyMaps?.get(keyData.label)
+                                ?: keyData.keyId?.let { currentLayout?.flickKeyMaps?.get(it) })?.firstOrNull()
+                            val flickAction = flickActionMap?.get(direction) ?: when (direction) {
+                                FlickDirection.UP_LEFT -> flickActionMap?.get(FlickDirection.UP_LEFT_FAR)
+                                FlickDirection.UP_RIGHT -> flickActionMap?.get(FlickDirection.UP_RIGHT_FAR)
+                                else -> null
+                            }
+                            if (flickAction != null) {
+                                triggerFlickAction(flickAction, view)
+                                return true
+                            }
                         }
                     }
+                    return super.performAccessibilityAction(host, action, args)
                 }
-                return super.performAccessibilityAction(host, action, args)
-            }
-        })
+            })
+        }
 
         when (view) {
             is AppCompatImageButton -> {
@@ -1803,98 +2099,433 @@ class FlickKeyboardView @JvmOverloads constructor(
         return super.onInterceptHoverEvent(event)
     }
 
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (isPassthroughActive() && accessibilityManager.isTouchExplorationEnabled) {
+            return handlePassthroughTouchEvent(ev)
+        }
+        if (isGestureEnabled) {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    if (ev.pointerCount >= 4 && !isTrackingFourFingerSwipe) {
+                        var sumX = 0f
+                        var sumY = 0f
+                        for (i in 0 until ev.pointerCount) {
+                            sumX += ev.getX(i)
+                            sumY += ev.getY(i)
+                        }
+                        fourFingerStartX = sumX / ev.pointerCount
+                        fourFingerStartY = sumY / ev.pointerCount
+                        isTrackingFourFingerSwipe = true
+                        isFourFingerSwipeExecuted = false
+                        return true
+                    }
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (isTrackingFourFingerSwipe) {
+                        if (!isFourFingerSwipeExecuted && ev.pointerCount >= 4) {
+                            var sumX = 0f
+                            var sumY = 0f
+                            for (i in 0 until ev.pointerCount) {
+                                sumX += ev.getX(i)
+                                sumY += ev.getY(i)
+                            }
+                            val dx = (sumX / ev.pointerCount) - fourFingerStartX
+                            val dy = (sumY / ev.pointerCount) - fourFingerStartY
+                            if (dy < -holdSwipeThresholdPx && abs(dy) > abs(dx)) {
+                                isFourFingerSwipeExecuted = true
+                                resetHoverDragStates()
+                                onPassthroughHoldSwipeListener?.onShowGestureList()
+                                    ?: onShowGestureListListener?.invoke()
+                            }
+                        }
+                        return true
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (isTrackingFourFingerSwipe) {
+                        isTrackingFourFingerSwipe = false
+                        isFourFingerSwipeExecuted = false
+                        return true
+                    }
+                }
+            }
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    private fun handlePassthroughTouchEvent(event: MotionEvent): Boolean {
+        val actionMasked = event.actionMasked
+        val pointerIndex: Int
+        val normalizedAction: Int
+        when (actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                resetPassthroughExploreState()
+                passthroughActivePointerId = event.getPointerId(0)
+                pointerIndex = 0
+                normalizedAction = MotionEvent.ACTION_HOVER_ENTER
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                if (passthroughActivePointerId != MotionEvent.INVALID_POINTER_ID && !isExploringUpperArea) {
+                    val secIdx = event.actionIndex
+                    val secId = event.getPointerId(secIdx)
+                    val sx = event.getX(secIdx)
+                    val sy = event.getY(secIdx)
+                    if (passthroughSecondaryPointers.isEmpty()) {
+                        val activeIdx = event.findPointerIndex(passthroughActivePointerId)
+                        if (activeIdx >= 0) {
+                            anchorRefX = event.getX(activeIdx)
+                            anchorRefY = event.getY(activeIdx)
+                        }
+                    }
+                    passthroughSecondaryPointers[secId] = SecondaryPointerState(secId, sx, sy, sx, sy)
+                    if (passthroughSecondaryPointers.size > maxSecondaryCountInBatch) {
+                        maxSecondaryCountInBatch = passthroughSecondaryPointers.size
+                    }
+                    cancelHoldAndSwipeHold()
+                    cancelHoldThenHold()
+                    if (passthroughSecondaryPointers.size == 1 && !hadAnchorBeforeSecondaryUp) {
+                        postDelayed(holdThenHoldRunnable, holdSwipeHoldTimeoutMs)
+                    }
+                }
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (passthroughSecondaryPointers.isNotEmpty()) {
+                    for (i in 0 until event.pointerCount) {
+                        val pid = event.getPointerId(i)
+                        val sec = passthroughSecondaryPointers[pid]
+                        if (sec != null) {
+                            sec.lastX = event.getX(i)
+                            sec.lastY = event.getY(i)
+                        }
+                    }
+                    if (passthroughSecondaryPointers.size == 1 && !hadAnchorBeforeSecondaryUp && !isExploringUpperArea) {
+                        val sec = passthroughSecondaryPointers.values.first()
+                        val sDx = sec.lastX - sec.startX
+                        val sDy = sec.lastY - sec.startY
+                        val activeIdx = event.findPointerIndex(passthroughActivePointerId)
+                        val anchorMoved = if (activeIdx >= 0) {
+                            abs(event.getX(activeIdx) - anchorRefX) > holdSwipeThresholdPx ||
+                                abs(event.getY(activeIdx) - anchorRefY) > holdSwipeThresholdPx
+                        } else {
+                            false
+                        }
+                        if (abs(sDx) > holdSwipeThresholdPx || abs(sDy) > holdSwipeThresholdPx || anchorMoved) {
+                            cancelHoldThenHold()
+                        }
+                        val dir = if (abs(sDx) > abs(sDy)) {
+                            if (sDx < -holdSwipeThresholdPx) 1 else if (sDx > holdSwipeThresholdPx) 2 else 0
+                        } else {
+                            if (sDy < -holdSwipeThresholdPx) 3 else if (sDy > holdSwipeThresholdPx) 4 else 0
+                        }
+                        if (dir != 0 && !anchorMoved) {
+                            if (!isCurrentHoldSwipeHoldExecuted && !isHoldThenHoldExecuted && !isHoldTwoFingerSwipeExecuted) {
+                                if (pendingHoldSwipeHoldDir != dir) {
+                                    pendingHoldSwipeHoldDir = dir
+                                    holdSwipeHoldAnchorX = sec.lastX
+                                    holdSwipeHoldAnchorY = sec.lastY
+                                    removeCallbacks(holdAndSwipeHoldRunnable)
+                                    postDelayed(holdAndSwipeHoldRunnable, holdSwipeHoldTimeoutMs)
+                                } else if (abs(sec.lastX - holdSwipeHoldAnchorX) > holdSwipeHoldMoveSlopPx ||
+                                    abs(sec.lastY - holdSwipeHoldAnchorY) > holdSwipeHoldMoveSlopPx
+                                ) {
+                                    holdSwipeHoldAnchorX = sec.lastX
+                                    holdSwipeHoldAnchorY = sec.lastY
+                                    removeCallbacks(holdAndSwipeHoldRunnable)
+                                    postDelayed(holdAndSwipeHoldRunnable, holdSwipeHoldTimeoutMs)
+                                }
+                            }
+                        } else {
+                            cancelHoldAndSwipeHold()
+                        }
+                    } else {
+                        cancelHoldAndSwipeHold()
+                        cancelHoldThenHold()
+                    }
+                    return true
+                }
+                if (passthroughActivePointerId == MotionEvent.INVALID_POINTER_ID) return true
+                if (event.pointerCount > 1) return true
+                pointerIndex = event.findPointerIndex(passthroughActivePointerId)
+                if (pointerIndex < 0) return true
+                normalizedAction = MotionEvent.ACTION_HOVER_MOVE
+            }
+            MotionEvent.ACTION_POINTER_UP -> {
+                cancelHoldAndSwipeHold()
+                cancelHoldThenHold()
+                val liftedId = event.getPointerId(event.actionIndex)
+                val liftedSec = passthroughSecondaryPointers.remove(liftedId)
+                if (liftedSec != null) {
+                    liftedSec.lastX = event.getX(event.actionIndex)
+                    liftedSec.lastY = event.getY(event.actionIndex)
+                    val dx = liftedSec.lastX - liftedSec.startX
+                    val dy = liftedSec.lastY - liftedSec.startY
+
+                    if (!isExploringUpperArea &&
+                        !isCurrentHoldSwipeHoldExecuted &&
+                        !isHoldThenHoldExecuted &&
+                        !isHoldTwoFingerSwipeExecuted &&
+                        !isFourFingerSwipeExecuted
+                    ) {
+                        if (maxSecondaryCountInBatch >= 3) {
+                            if (dy < -holdSwipeThresholdPx && abs(dy) > abs(dx)) {
+                                isFourFingerSwipeExecuted = true
+                                hasSplitTapInputOccurred = true
+                                resetHoverDragStates()
+                                announceTextRunnable?.let { removeCallbacks(it) }
+                                onPassthroughHoldSwipeListener?.onShowGestureList()
+                                    ?: onShowGestureListListener?.invoke()
+                            }
+                        } else if (maxSecondaryCountInBatch >= 2) {
+                            if (abs(dx) > holdSwipeThresholdPx || abs(dy) > holdSwipeThresholdPx) {
+                                isHoldTwoFingerSwipeExecuted = true
+                                performHoldTwoFingerSwipe(dx, dy)
+                            }
+                        } else {
+                            if (abs(dx) > holdSwipeThresholdPx || abs(dy) > holdSwipeThresholdPx) {
+                                performHoldSwipeCursor(dx, dy)
+                            } else {
+                                performSplitTapInput()
+                            }
+                        }
+                    }
+
+                    if (passthroughSecondaryPointers.isEmpty()) {
+                        isCurrentHoldSwipeHoldExecuted = false
+                        isHoldThenHoldExecuted = false
+                        isHoldTwoFingerSwipeExecuted = false
+                        isFourFingerSwipeExecuted = false
+                        maxSecondaryCountInBatch = 0
+                        val activeIdx = event.findPointerIndex(passthroughActivePointerId)
+                        if (activeIdx >= 0) {
+                            val ax = event.getX(activeIdx)
+                            val ay = event.getY(activeIdx)
+                            val loc = IntArray(2)
+                            getLocationOnScreen(loc)
+                            hoverCurrentKeyEntryTime = System.currentTimeMillis()
+                            hoverCurrentKeyEntryX = ax + loc[0]
+                            hoverCurrentKeyEntryY = ay + loc[1]
+                            hoverVelocityTracker?.recycle()
+                            hoverVelocityTracker = android.view.VelocityTracker.obtain()
+                            val tempEvent = MotionEvent.obtain(
+                                event.downTime,
+                                event.eventTime,
+                                MotionEvent.ACTION_DOWN,
+                                ax,
+                                ay,
+                                event.metaState
+                            )
+                            hoverVelocityTracker?.addMovement(tempEvent)
+                            tempEvent.recycle()
+                        }
+                    }
+                    return true
+                }
+                if (liftedId == passthroughActivePointerId) {
+                    if (passthroughSecondaryPointers.isNotEmpty()) {
+                        savedAnchorViewForSecondary = lastHoverTarget
+                        hadAnchorBeforeSecondaryUp = true
+                        passthroughActivePointerId = MotionEvent.INVALID_POINTER_ID
+                        resetHoverDragStates()
+                        setPressedKeyVisual(null)
+                        lastHoverTarget = null
+                        return true
+                    }
+                    passthroughActivePointerId = MotionEvent.INVALID_POINTER_ID
+                    pointerIndex = event.actionIndex
+                    normalizedAction = MotionEvent.ACTION_HOVER_EXIT
+                } else {
+                    return true
+                }
+            }
+            MotionEvent.ACTION_UP -> {
+                cancelHoldAndSwipeHold()
+                cancelHoldThenHold()
+                if (passthroughSecondaryPointers.isNotEmpty() && hadAnchorBeforeSecondaryUp) {
+                    val liftedId = event.getPointerId(0)
+                    val liftedSec = passthroughSecondaryPointers[liftedId] ?: passthroughSecondaryPointers.values.first()
+                    val secIdx = event.findPointerIndex(liftedSec.pointerId).takeIf { it >= 0 } ?: 0
+                    liftedSec.lastX = event.getX(secIdx)
+                    liftedSec.lastY = event.getY(secIdx)
+                    val dx = liftedSec.lastX - liftedSec.startX
+                    val dy = liftedSec.lastY - liftedSec.startY
+                    val savedView = savedAnchorViewForSecondary
+                    val alreadyExecuted = isCurrentHoldSwipeHoldExecuted || isHoldThenHoldExecuted || isHoldTwoFingerSwipeExecuted || isFourFingerSwipeExecuted
+                    val batchCount = maxSecondaryCountInBatch
+                    val wasExploringUpper = isExploringUpperArea
+                    resetPassthroughExploreState()
+                    if (!alreadyExecuted && !wasExploringUpper) {
+                        if (batchCount >= 3) {
+                            if (dy < -holdSwipeThresholdPx && abs(dy) > abs(dx)) {
+                                onPassthroughHoldSwipeListener?.onShowGestureList()
+                                    ?: onShowGestureListListener?.invoke()
+                            }
+                        } else if (abs(dx) > holdSwipeThresholdPx || abs(dy) > holdSwipeThresholdPx) {
+                            if (batchCount >= 2) {
+                                performHoldTwoFingerSwipe(dx, dy)
+                            } else {
+                                performHoldSwipeCursor(dx, dy)
+                            }
+                        } else if (batchCount == 1 && savedView != null) {
+                            announceTextRunnable?.let { removeCallbacks(it) }
+                            handleKeyClick(savedView)
+                        }
+                    }
+                    return true
+                }
+                if (passthroughActivePointerId == MotionEvent.INVALID_POINTER_ID) return true
+                pointerIndex = event.findPointerIndex(passthroughActivePointerId).takeIf { it >= 0 } ?: 0
+                normalizedAction = MotionEvent.ACTION_HOVER_EXIT
+                passthroughActivePointerId = MotionEvent.INVALID_POINTER_ID
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                resetPassthroughExploreState()
+                return true
+            }
+            else -> return true
+        }
+        return handleHoverOrPassthroughEvent(event, pointerIndex, normalizedAction, isPassthroughTouch = true)
+    }
+
     override fun onHoverEvent(event: MotionEvent): Boolean {
         if (isAyameMode) {
             return super.onHoverEvent(event)
         }
         // DTalker IMEのテンキー入力方式の実装: ホバーイベントを直接制御して「スライド入力」を実現する
         if (accessibilityManager.isTouchExplorationEnabled && event.pointerCount == 1) {
-            val action = event.action
-            val x = event.x
-            val y = event.y
-            val targetView = findTargetView(x, y)
-            val keyInfo = targetView?.let { findKeyInfoForView(it) }
-            val keyLabel = keyInfo?.keyData?.label
+            return handleHoverOrPassthroughEvent(event, 0, event.action, isPassthroughTouch = false)
+        }
+        return super.onHoverEvent(event)
+    }
 
-            // screenX, screenY の計算（画面上の絶対座標、TenKeyと同じ）
-            val location = IntArray(2)
-            this.getLocationOnScreen(location)
-            val screenX = x + location[0]
-            val screenY = y + location[1]
-
-            if (hoverVelocityTracker == null) {
-                hoverVelocityTracker = android.view.VelocityTracker.obtain()
+    private fun announceKeyViewForHoverOrPassthrough(view: View, isPassthroughTouch: Boolean) {
+        if (isPassthroughTouch || isPassthroughActive()) {
+            val keyInfo = findKeyInfoForView(view)
+            val announcement = keyInfo?.let { buildKeyAnnouncement(it.keyData) }
+                ?: view.contentDescription?.toString()
+                ?: ""
+            if (announcement.isNotEmpty()) {
+                announceForAccessibility(announcement)
             }
-            if (action == MotionEvent.ACTION_HOVER_ENTER) {
-                hoverVelocityTracker?.clear()
+        } else {
+            if (accessibilityManager.isTouchExplorationEnabled) {
+                accessibilityManager.interrupt()
             }
-            val fakeEvent = MotionEvent.obtain(
-                event.downTime, event.eventTime,
-                if (action == MotionEvent.ACTION_HOVER_ENTER) MotionEvent.ACTION_DOWN else MotionEvent.ACTION_MOVE,
-                event.x, event.y, event.metaState
-            )
-            hoverVelocityTracker?.addMovement(fakeEvent)
-            fakeEvent.recycle()
+            view.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_HOVER_ENTER)
+        }
+    }
 
-            val density = context.resources.displayMetrics.density
-            val swipeThreshold = 500f * density
-            hoverVelocityTracker?.computeCurrentVelocity(1000)
-            val xVel = hoverVelocityTracker?.getXVelocity(0) ?: 0f
-            val yVel = hoverVelocityTracker?.getYVelocity(0) ?: 0f
-            val speed = kotlin.math.sqrt(xVel * xVel + yVel * yVel)
-            val elapsed = event.eventTime - event.downTime
-            val isFlicking = speed > swipeThreshold || elapsed < 250L
+    private fun handleHoverOrPassthroughEvent(
+        event: MotionEvent,
+        pointerIndex: Int,
+        action: Int,
+        isPassthroughTouch: Boolean
+    ): Boolean {
+        val x = event.getX(pointerIndex)
+        val y = event.getY(pointerIndex)
+        val targetView = findTargetView(x, y)
+        val keyInfo = targetView?.let { findKeyInfoForView(it) }
+        val keyLabel = keyInfo?.keyData?.label
 
-            when (action) {
-                MotionEvent.ACTION_HOVER_ENTER -> {
-                    if (targetView != lastHoverTarget) {
-                        lastHoverTarget = targetView
-                        targetView?.let { view ->
-                            // 強制的にこれまでの読み上げを中断し、新しいキーのフォーカスイベントを飛ばす
-                            if (accessibilityManager.isTouchExplorationEnabled) {
-                                accessibilityManager.interrupt()
-                            }
-                            // そのキーに対してホバーイベントを送信することで、TalkBackに読み上げを促す
-                            view.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_HOVER_ENTER)
+        // screenX, screenY の計算（画面上の絶対座標、TenKeyと同じ）
+        val location = IntArray(2)
+        this.getLocationOnScreen(location)
+        val screenX = x + location[0]
+        val screenY = y + location[1]
+
+        if (hoverVelocityTracker == null) {
+            hoverVelocityTracker = android.view.VelocityTracker.obtain()
+        }
+        if (action == MotionEvent.ACTION_HOVER_ENTER) {
+            hoverVelocityTracker?.clear()
+        }
+        val fakeEvent = MotionEvent.obtain(
+            event.downTime, event.eventTime,
+            if (action == MotionEvent.ACTION_HOVER_ENTER) MotionEvent.ACTION_DOWN else MotionEvent.ACTION_MOVE,
+            x, y, event.metaState
+        )
+        hoverVelocityTracker?.addMovement(fakeEvent)
+        fakeEvent.recycle()
+
+        val density = context.resources.displayMetrics.density
+        val swipeThreshold = 500f * density
+        hoverVelocityTracker?.computeCurrentVelocity(1000)
+        val xVel = hoverVelocityTracker?.getXVelocity(0) ?: 0f
+        val yVel = hoverVelocityTracker?.getYVelocity(0) ?: 0f
+        val speed = kotlin.math.sqrt(xVel * xVel + yVel * yVel)
+        val elapsed = event.eventTime - event.downTime
+        val isFlicking = speed > swipeThreshold || elapsed < 250L
+
+        when (action) {
+            MotionEvent.ACTION_HOVER_ENTER -> {
+                if (isExploringUpperArea) {
+                    onUpperAreaExploreFinish?.invoke()
+                    isExploringUpperArea = false
+                }
+                wasFlickingGesture = false
+                resetHoverDragStates()
+                if (targetView != lastHoverTarget || isPassthroughTouch) {
+                    lastHoverTarget = targetView
+                    targetView?.let { view ->
+                        if (isPassthroughTouch) {
+                            onKeySelected?.invoke()
+                            setPressedKeyVisual(view)
                         }
+                        announceKeyViewForHoverOrPassthrough(view, isPassthroughTouch)
                     }
+                }
+                hoverCurrentLabel = keyLabel
+                hoverCurrentKeyEntryTime = System.currentTimeMillis()
+                hoverCurrentKeyEntryX = screenX
+                hoverCurrentKeyEntryY = screenY
+                isHoverDragActive = false
+            }
+
+            MotionEvent.ACTION_HOVER_MOVE -> {
+                if (isPassthroughTouch && y < 0f && !isAnySpecialKeyDragging()) {
+                    setPressedKeyVisual(null)
+                    lastHoverTarget = null
+                    hoverCurrentLabel = null
+                    isHoverDragActive = false
+                    isExploringUpperArea = true
+                    onUpperAreaExploreMove?.invoke(screenX, screenY)
+                    return true
+                }
+                if (isExploringUpperArea && y >= 0f) {
+                    onUpperAreaExploreFinish?.invoke()
+                    isExploringUpperArea = false
+                }
+
+                val moveDensity = context.resources.displayMetrics.density
+                val moveSwipeThreshold = 500f * moveDensity
+                hoverVelocityTracker?.computeCurrentVelocity(1000)
+                val moveXVel = hoverVelocityTracker?.getXVelocity(0) ?: 0f
+                val moveYVel = hoverVelocityTracker?.getYVelocity(0) ?: 0f
+                val moveSpeed = kotlin.math.sqrt(moveXVel * moveXVel + moveYVel * moveYVel)
+                val isFlicking = moveSpeed > moveSwipeThreshold
+                wasFlickingGesture = isFlicking
+
+                val shouldSwitchKey = keyLabel != hoverCurrentLabel && !isFlicking
+
+                if (shouldSwitchKey) {
                     hoverCurrentLabel = keyLabel
                     hoverCurrentKeyEntryTime = System.currentTimeMillis()
                     hoverCurrentKeyEntryX = screenX
                     hoverCurrentKeyEntryY = screenY
                     isHoverDragActive = false
-                }
+                    resetHoverDragStates()
 
-                MotionEvent.ACTION_HOVER_MOVE -> {
-                    val density = context.resources.displayMetrics.density
-                    val swipeThreshold = 500f * density
-                    hoverVelocityTracker?.computeCurrentVelocity(1000)
-                    val xVel = hoverVelocityTracker?.getXVelocity(0) ?: 0f
-                    val yVel = hoverVelocityTracker?.getYVelocity(0) ?: 0f
-                    val speed = kotlin.math.sqrt(xVel * xVel + yVel * yVel)
-                    val isFlicking = speed > swipeThreshold
-                    wasFlickingGesture = isFlicking
-
-                    val shouldSwitchKey = keyLabel != hoverCurrentLabel && !isFlicking
-
-                    if (shouldSwitchKey) {
-                        hoverCurrentLabel = keyLabel
-                        hoverCurrentKeyEntryTime = System.currentTimeMillis()
-                        hoverCurrentKeyEntryX = screenX
-                        hoverCurrentKeyEntryY = screenY
-                        isHoverDragActive = false
-                        resetHoverDragStates()
-
-                        if (targetView != lastHoverTarget) {
-                            lastHoverTarget = targetView
-                            targetView?.let { view ->
-                                if (accessibilityManager.isTouchExplorationEnabled) {
-                                    accessibilityManager.interrupt()
-                                }
-                                view.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_HOVER_ENTER)
+                    if (targetView != lastHoverTarget) {
+                        lastHoverTarget = targetView
+                        targetView?.let { view ->
+                            if (isPassthroughTouch) {
+                                onKeySelected?.invoke()
+                                setPressedKeyVisual(view)
                             }
+                            announceKeyViewForHoverOrPassthrough(view, isPassthroughTouch)
                         }
-                    } else {
+                    }
+                } else {
                         if (!isHoverDragActive) {
                             if (isFlicking) {
                                 isHoverDragActive = true
@@ -2181,10 +2812,11 @@ class FlickKeyboardView @JvmOverloads constructor(
                     if (targetView != lastHoverTarget) {
                         lastHoverTarget = targetView
                         targetView?.let { view ->
-                            if (accessibilityManager.isTouchExplorationEnabled) {
-                                accessibilityManager.interrupt()
+                            if (isPassthroughTouch) {
+                                onKeySelected?.invoke()
+                                setPressedKeyVisual(view)
                             }
-                            view.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_HOVER_ENTER)
+                            announceKeyViewForHoverOrPassthrough(view, isPassthroughTouch)
                         }
                     }
                 }
@@ -2192,6 +2824,23 @@ class FlickKeyboardView @JvmOverloads constructor(
                 MotionEvent.ACTION_HOVER_EXIT -> {
                     hoverVelocityTracker?.recycle()
                     hoverVelocityTracker = null
+                    if (isPassthroughTouch) {
+                        announceTextRunnable?.let { removeCallbacks(it) }
+                        setPressedKeyVisual(null)
+                    }
+                    if (isExploringUpperArea) {
+                        onUpperAreaExploreFinish?.invoke()
+                        isExploringUpperArea = false
+                        hasSplitTapInputOccurred = false
+                        resetHoverDragStates()
+                        lastHoverTarget = null
+                        hoverCurrentLabel = null
+                        isHoverDragActive = false
+                        wasFlickingGesture = false
+                        return true
+                    }
+                    val suppressPlainTapOnExit = isPassthroughTouch && hasSplitTapInputOccurred
+                    hasSplitTapInputOccurred = false
                     // 指を離した際の処理
                     val buffer = 2f
                     val isSlideOff = x <= buffer || 
@@ -2380,19 +3029,51 @@ class FlickKeyboardView @JvmOverloads constructor(
                         }
                     }
 
-                    if (!isSlideOff) {
+                    if (!isSlideOff && !suppressPlainTapOnExit) {
                         // スライド/ドラッグを行わずに単純リフトした場合はタップ処理を行う
                         lastHoverTarget?.let { view ->
                             handleKeyClick(view)
                         }
                     }
                     lastHoverTarget = null
+                    hoverCurrentLabel = null
+                    isHoverDragActive = false
+                    wasFlickingGesture = false
                 }
             }
-            // DTalker IME方式: システムのデフォルト処理をバイパスするために true を返す
-            return true
+        // DTalker IME方式: システムのデフォルト処理をバイパスするために true を返す
+        return true
+    }
+
+    override fun announceForAccessibility(text: CharSequence?) {
+        if (text == null) return
+        if (isPassthroughActive()) {
+            if (accessibilityManager.isEnabled) {
+                announceTextRunnable?.let { removeCallbacks(it) }
+                val runnable = Runnable {
+                    try {
+                        if (!isAttachedToWindow || !isShown) return@Runnable
+                        try {
+                            accessibilityManager.interrupt()
+                        } catch (e: Exception) {
+                            Log.e("FlickKeyboardView", "Failed to interrupt TalkBack", e)
+                        }
+                        val event = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_ANNOUNCEMENT)
+                        event.text.add(text)
+                        event.packageName = context.packageName
+                        event.className = javaClass.name
+                        event.isEnabled = true
+                        sendAccessibilityEventUnchecked(event)
+                    } catch (e: Exception) {
+                        Log.e("FlickKeyboardView", "Failed to send accessibility announcement", e)
+                    }
+                }
+                announceTextRunnable = runnable
+                postDelayed(runnable, 10)
+            }
+            return
         }
-        return super.onHoverEvent(event)
+        super.announceForAccessibility(text)
     }
     
     /**
@@ -2985,7 +3666,43 @@ class FlickKeyboardView @JvmOverloads constructor(
         return super.onTouchEvent(event)
     }
 
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        updateSystemGestureExclusion()
+        if (isPassthroughMode) {
+            post { syncPassthroughRegion() }
+        }
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (isPassthroughMode) {
+            if (visibility == View.VISIBLE && isShown) {
+                post { syncPassthroughRegion() }
+            } else {
+                resetPassthroughExploreState()
+                onPassthroughRegionChanged?.invoke(null)
+            }
+        }
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (isPassthroughMode) {
+            if (visibility == View.VISIBLE && isShown) {
+                post { syncPassthroughRegion() }
+            } else {
+                resetPassthroughExploreState()
+                onPassthroughRegionChanged?.invoke(null)
+            }
+        }
+    }
+
     override fun onDetachedFromWindow() {
+        if (isPassthroughMode) {
+            resetPassthroughExploreState()
+            onPassthroughRegionChanged?.invoke(null)
+        }
         super.onDetachedFromWindow()
         flickControllers.forEach { it.cancel() }
         crossFlickControllers.forEach { it.cancel() }
@@ -3050,6 +3767,10 @@ class FlickKeyboardView @JvmOverloads constructor(
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.ICE_CREAM_SANDWICH && 
             accessibilityManager.isEnabled) {
             setOnHoverListener { _, _ -> false }
+        }
+        if (isPassthroughMode) {
+            setupAccessibility()
+            post { syncPassthroughRegion() }
         }
     }
 

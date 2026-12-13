@@ -372,5 +372,6 @@ fun getKeyboardDisplayName(keyboardType: KeyboardType): String {
         KeyboardType.TENKEY_BETA -> "テンキージェスチャー"
         KeyboardType.QWERTY_BETA -> "英語ジェスチャー"
         KeyboardType.ROMAJI_BETA -> "ローマ字ジェスチャー"
+        KeyboardType.NUMERIC_BETA -> "数字専用ジェスチャー"
     }
 }

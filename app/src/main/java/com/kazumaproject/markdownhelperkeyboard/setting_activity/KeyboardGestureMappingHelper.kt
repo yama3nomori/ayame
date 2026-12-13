@@ -13,7 +13,9 @@ object KeyboardGestureMappingHelper {
         return order.map { type ->
             when {
                 enabled && type == KeyboardType.TENKEY -> KeyboardType.TENKEY_BETA
+                enabled && type == KeyboardType.NUMERIC -> KeyboardType.NUMERIC_BETA
                 !enabled && type == KeyboardType.TENKEY_BETA -> KeyboardType.TENKEY
+                !enabled && type == KeyboardType.NUMERIC_BETA -> KeyboardType.NUMERIC
                 else -> type
             }
         }.distinct()
@@ -73,8 +75,10 @@ object KeyboardGestureMappingHelper {
                     KeyboardType.TABLET_KANA,
                     KeyboardType.AYAME_TABLET_KANA -> false
 
-                    KeyboardType.TENKEY -> !effectiveTenkeyGesture
-                    KeyboardType.TENKEY_BETA -> effectiveTenkeyGesture
+                    KeyboardType.TENKEY,
+                    KeyboardType.NUMERIC -> !effectiveTenkeyGesture
+                    KeyboardType.TENKEY_BETA,
+                    KeyboardType.NUMERIC_BETA -> effectiveTenkeyGesture
 
                     KeyboardType.QWERTY,
                     KeyboardType.ROMAJI -> !effectiveQwertyGesture
