@@ -758,6 +758,7 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
         fun onCursorStartOfText()
         fun onCursorEndOfText()
         fun onToggleSelectMode()
+        fun onStartVoiceInput()
         fun onSelectAll()
         fun onCut()
         fun onCopy()
@@ -780,6 +781,9 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
     var onPassthroughHoldSwipeListener: OnPassthroughHoldSwipeListener? = null
 
     private var passthroughActivePointerId: Int = MotionEvent.INVALID_POINTER_ID
+    private var passthroughPrimaryDownTime: Long = 0L
+    private var passthroughPrimaryStartX: Float = 0f
+    private var passthroughPrimaryStartY: Float = 0f
     private val passthroughSecondaryPointers = mutableMapOf<Int, PassthroughSecondaryPointer>()
     private var maxSecondaryCountInBatch: Int = 0
     private var anchorRefX: Float = 0f
@@ -791,6 +795,7 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
     private var holdSwipeHoldAnchorY: Float = 0f
     private var isCurrentHoldSwipeHoldExecuted: Boolean = false
     private var isHoldThenHoldExecuted: Boolean = false
+    private var isTwoFingerLongPressExecuted: Boolean = false
     private var isHoldTwoFingerSwipeExecuted: Boolean = false
     private var isFourFingerSwipeExecuted: Boolean = false
     private var isExploringUpperArea: Boolean = false
@@ -800,10 +805,58 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
     private val normalFourFingerStartPositions = mutableMapOf<Int, Pair<Float, Float>>()
     private var isNormalFourFingerGestureActive: Boolean = false
     private var isNormalFourFingerGestureTriggered: Boolean = false
+    private var normalFirstPointerDownTime: Long = 0L
+    private var isNormalTwoFingerLongPressScheduled: Boolean = false
+    private var isNormalTwoFingerLongPressTriggered: Boolean = false
 
     private val holdSwipeThresholdPx: Float = 40f * context.resources.displayMetrics.density
     private val holdSwipeHoldMoveSlopPx: Float = 12f * context.resources.displayMetrics.density
     private val holdSwipeHoldTimeoutMs: Long = 400L
+    private val simultaneousTwoFingerThresholdMs: Long = 150L
+    private val twoFingerLongPressTimeoutMs: Long = 450L
+
+    private val twoFingerLongPressRunnable = Runnable {
+        if (passthroughActivePointerId != MotionEvent.INVALID_POINTER_ID &&
+            passthroughSecondaryPointers.size == 1 &&
+            !hadAnchorBeforeSecondaryUp &&
+            !isExploringUpperArea &&
+            !isCurrentHoldSwipeHoldExecuted &&
+            !isHoldThenHoldExecuted &&
+            !isTwoFingerLongPressExecuted &&
+            !isHoldTwoFingerSwipeExecuted &&
+            !isFourFingerSwipeExecuted
+        ) {
+            val sec = passthroughSecondaryPointers.values.first()
+            val dx = sec.lastX - sec.startX
+            val dy = sec.lastY - sec.startY
+            if (abs(dx) <= holdSwipeThresholdPx && abs(dy) <= holdSwipeThresholdPx) {
+                isTwoFingerLongPressExecuted = true
+                hasSplitTapInputOccurred = true
+                wasFlickingGesture = false
+                isHoverDragActive = false
+                resetHoverDragStates()
+                announceTextRunnable?.let { removeCallbacks(it) }
+                resetAllKeys()
+                onPassthroughHoldSwipeListener?.onStartVoiceInput()
+            }
+        }
+    }
+
+    private val normalTwoFingerLongPressRunnable = Runnable {
+        if (isNormalTwoFingerLongPressScheduled &&
+            !isNormalTwoFingerLongPressTriggered &&
+            !isNormalFourFingerGestureActive
+        ) {
+            isNormalTwoFingerLongPressScheduled = false
+            isNormalTwoFingerLongPressTriggered = true
+            val now = android.os.SystemClock.uptimeMillis()
+            val cancelEvent = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
+            super.dispatchTouchEvent(cancelEvent)
+            cancelEvent.recycle()
+            resetAllKeys()
+            onPassthroughHoldSwipeListener?.onStartVoiceInput()
+        }
+    }
 
     private val holdThenHoldRunnable = Runnable {
         if (passthroughActivePointerId != MotionEvent.INVALID_POINTER_ID &&
@@ -812,6 +865,7 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
             !isExploringUpperArea &&
             !isCurrentHoldSwipeHoldExecuted &&
             !isHoldThenHoldExecuted &&
+            !isTwoFingerLongPressExecuted &&
             !isHoldTwoFingerSwipeExecuted
         ) {
             val sec = passthroughSecondaryPointers.values.first()
@@ -836,6 +890,7 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
             !isExploringUpperArea &&
             !isCurrentHoldSwipeHoldExecuted &&
             !isHoldThenHoldExecuted &&
+            !isTwoFingerLongPressExecuted &&
             !isHoldTwoFingerSwipeExecuted
         ) {
             val sec = passthroughSecondaryPointers.values.first()
@@ -864,6 +919,15 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
                 }
             }
         }
+    }
+
+    private fun cancelTwoFingerLongPress() {
+        removeCallbacks(twoFingerLongPressRunnable)
+    }
+
+    private fun cancelNormalTwoFingerLongPress() {
+        isNormalTwoFingerLongPressScheduled = false
+        removeCallbacks(normalTwoFingerLongPressRunnable)
     }
 
     private fun cancelHoldThenHold() {
@@ -973,17 +1037,23 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
     private fun resetPassthroughExploreState() {
         cancelHoldAndSwipeHold()
         cancelHoldThenHold()
+        cancelTwoFingerLongPress()
+        cancelNormalTwoFingerLongPress()
         if (isExploringUpperArea) {
             onUpperAreaExploreFinish?.invoke()
             isExploringUpperArea = false
         }
         passthroughActivePointerId = MotionEvent.INVALID_POINTER_ID
+        passthroughPrimaryDownTime = 0L
+        passthroughPrimaryStartX = 0f
+        passthroughPrimaryStartY = 0f
         passthroughSecondaryPointers.clear()
         maxSecondaryCountInBatch = 0
         hadAnchorBeforeSecondaryUp = false
         savedAnchorKeyForSecondary = Key.NotSelected
         isCurrentHoldSwipeHoldExecuted = false
         isHoldThenHoldExecuted = false
+        isTwoFingerLongPressExecuted = false
         isHoldTwoFingerSwipeExecuted = false
         isFourFingerSwipeExecuted = false
         hasSplitTapInputOccurred = false
@@ -1664,6 +1734,7 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
     }
 
     override fun onDetachedFromWindow() {
+        cancelNormalTwoFingerLongPress()
         if (isPassthroughMode) {
             resetPassthroughExploreState()
             onPassthroughRegionChanged?.invoke(null)
@@ -1681,14 +1752,34 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
         if (isGestureEnabled) {
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    cancelNormalTwoFingerLongPress()
                     normalFourFingerStartPositions.clear()
                     isNormalFourFingerGestureActive = false
                     isNormalFourFingerGestureTriggered = false
+                    isNormalTwoFingerLongPressTriggered = false
+                    normalFirstPointerDownTime = ev.eventTime
                     normalFourFingerStartPositions[ev.getPointerId(0)] = Pair(ev.getX(0), ev.getY(0))
                 }
                 MotionEvent.ACTION_POINTER_DOWN -> {
                     val idx = ev.actionIndex
                     normalFourFingerStartPositions[ev.getPointerId(idx)] = Pair(ev.getX(idx), ev.getY(idx))
+                    if (isNormalTwoFingerLongPressTriggered) {
+                        return true
+                    }
+                    if (ev.pointerCount == 2 && !isNormalFourFingerGestureActive) {
+                        val firstStart = normalFourFingerStartPositions[ev.getPointerId(0)]
+                        val firstMoved = firstStart != null && (
+                            abs(ev.getX(0) - firstStart.first) > holdSwipeThresholdPx ||
+                                abs(ev.getY(0) - firstStart.second) > holdSwipeThresholdPx
+                            )
+                        if ((ev.eventTime - normalFirstPointerDownTime) < simultaneousTwoFingerThresholdMs && !firstMoved) {
+                            cancelNormalTwoFingerLongPress()
+                            isNormalTwoFingerLongPressScheduled = true
+                            postDelayed(normalTwoFingerLongPressRunnable, twoFingerLongPressTimeoutMs)
+                        }
+                    } else {
+                        cancelNormalTwoFingerLongPress()
+                    }
                     if (ev.pointerCount >= 4 && !isNormalFourFingerGestureActive) {
                         isNormalFourFingerGestureActive = true
                         isNormalFourFingerGestureTriggered = false
@@ -1702,6 +1793,20 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
                     }
                 }
                 MotionEvent.ACTION_MOVE -> {
+                    if (isNormalTwoFingerLongPressTriggered) {
+                        return true
+                    }
+                    if (isNormalTwoFingerLongPressScheduled) {
+                        for (i in 0 until ev.pointerCount) {
+                            val start = normalFourFingerStartPositions[ev.getPointerId(i)] ?: continue
+                            if (abs(ev.getX(i) - start.first) > holdSwipeThresholdPx ||
+                                abs(ev.getY(i) - start.second) > holdSwipeThresholdPx
+                            ) {
+                                cancelNormalTwoFingerLongPress()
+                                break
+                            }
+                        }
+                    }
                     if (isNormalFourFingerGestureActive) {
                         if (!isNormalFourFingerGestureTriggered) {
                             var swipedUpCount = 0
@@ -1722,6 +1827,10 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
                     }
                 }
                 MotionEvent.ACTION_POINTER_UP -> {
+                    cancelNormalTwoFingerLongPress()
+                    if (isNormalTwoFingerLongPressTriggered) {
+                        return true
+                    }
                     if (isNormalFourFingerGestureActive) {
                         if (!isNormalFourFingerGestureTriggered) {
                             val idx = ev.actionIndex
@@ -1739,6 +1848,12 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
                     }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    cancelNormalTwoFingerLongPress()
+                    if (isNormalTwoFingerLongPressTriggered) {
+                        normalFourFingerStartPositions.clear()
+                        isNormalTwoFingerLongPressTriggered = false
+                        return true
+                    }
                     if (isNormalFourFingerGestureActive) {
                         if (ev.actionMasked == MotionEvent.ACTION_UP && !isNormalFourFingerGestureTriggered) {
                             val start = normalFourFingerStartPositions[ev.getPointerId(0)]
@@ -1808,13 +1923,18 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
                 MotionEvent.ACTION_DOWN -> {
                     cancelHoldAndSwipeHold()
                     cancelHoldThenHold()
+                    cancelTwoFingerLongPress()
                     passthroughActivePointerId = event.getPointerId(0)
+                    passthroughPrimaryDownTime = event.eventTime
+                    passthroughPrimaryStartX = event.getX(0)
+                    passthroughPrimaryStartY = event.getY(0)
                     passthroughSecondaryPointers.clear()
                     maxSecondaryCountInBatch = 0
                     hadAnchorBeforeSecondaryUp = false
                     savedAnchorKeyForSecondary = Key.NotSelected
                     isCurrentHoldSwipeHoldExecuted = false
                     isHoldThenHoldExecuted = false
+                    isTwoFingerLongPressExecuted = false
                     isHoldTwoFingerSwipeExecuted = false
                     isFourFingerSwipeExecuted = false
                     hasSplitTapInputOccurred = false
@@ -1824,15 +1944,18 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
                 MotionEvent.ACTION_POINTER_DOWN -> {
                     cancelHoldAndSwipeHold()
                     cancelHoldThenHold()
+                    cancelTwoFingerLongPress()
                     if (passthroughActivePointerId != MotionEvent.INVALID_POINTER_ID && !isExploringUpperArea) {
                         val secIdx = event.actionIndex
                         val secId = event.getPointerId(secIdx)
                         val sx = event.getX(secIdx)
                         val sy = event.getY(secIdx)
                         val isNewBatch = passthroughSecondaryPointers.isEmpty()
+                        var isSimultaneousTwoFinger = false
                         if (isNewBatch) {
                             isCurrentHoldSwipeHoldExecuted = false
                             isHoldThenHoldExecuted = false
+                            isTwoFingerLongPressExecuted = false
                             isHoldTwoFingerSwipeExecuted = false
                             isFourFingerSwipeExecuted = false
                             maxSecondaryCountInBatch = 0
@@ -1840,6 +1963,13 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
                             if (activeIdx >= 0) {
                                 anchorRefX = event.getX(activeIdx)
                                 anchorRefY = event.getY(activeIdx)
+                                val primaryMovedBeforeSecond =
+                                    abs(anchorRefX - passthroughPrimaryStartX) > holdSwipeThresholdPx ||
+                                        abs(anchorRefY - passthroughPrimaryStartY) > holdSwipeThresholdPx
+                                isSimultaneousTwoFinger = !hasSplitTapInputOccurred &&
+                                    !hadAnchorBeforeSecondaryUp &&
+                                    (event.eventTime - passthroughPrimaryDownTime) < simultaneousTwoFingerThresholdMs &&
+                                    !primaryMovedBeforeSecond
                             }
                         }
                         passthroughSecondaryPointers[secId] = PassthroughSecondaryPointer(
@@ -1855,9 +1985,14 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
                         if (passthroughSecondaryPointers.size == 1 &&
                             !isCurrentHoldSwipeHoldExecuted &&
                             !isHoldThenHoldExecuted &&
+                            !isTwoFingerLongPressExecuted &&
                             !isHoldTwoFingerSwipeExecuted
                         ) {
-                            postDelayed(holdThenHoldRunnable, holdSwipeHoldTimeoutMs)
+                            if (isSimultaneousTwoFinger) {
+                                postDelayed(twoFingerLongPressRunnable, twoFingerLongPressTimeoutMs)
+                            } else {
+                                postDelayed(holdThenHoldRunnable, holdSwipeHoldTimeoutMs)
+                            }
                         }
                     }
                     return true
@@ -1885,6 +2020,7 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
                             }
                             if (abs(sDx) > holdSwipeThresholdPx || abs(sDy) > holdSwipeThresholdPx || anchorMoved) {
                                 cancelHoldThenHold()
+                                cancelTwoFingerLongPress()
                             }
                             val dir = if (abs(sDx) > abs(sDy)) {
                                 if (sDx < -holdSwipeThresholdPx) 1 else if (sDx > holdSwipeThresholdPx) 2 else 0
@@ -1892,7 +2028,7 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
                                 if (sDy < -holdSwipeThresholdPx) 3 else if (sDy > holdSwipeThresholdPx) 4 else 0
                             }
                             if (dir != 0 && !anchorMoved) {
-                                if (!isCurrentHoldSwipeHoldExecuted && !isHoldThenHoldExecuted && !isHoldTwoFingerSwipeExecuted) {
+                                if (!isCurrentHoldSwipeHoldExecuted && !isHoldThenHoldExecuted && !isTwoFingerLongPressExecuted && !isHoldTwoFingerSwipeExecuted) {
                                     if (pendingHoldSwipeHoldDir != dir) {
                                         pendingHoldSwipeHoldDir = dir
                                         holdSwipeHoldAnchorX = sec.lastX
@@ -1914,6 +2050,7 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
                         } else {
                             cancelHoldAndSwipeHold()
                             cancelHoldThenHold()
+                            cancelTwoFingerLongPress()
                         }
                         return true
                     }
@@ -1927,6 +2064,7 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
                 MotionEvent.ACTION_POINTER_UP -> {
                     cancelHoldAndSwipeHold()
                     cancelHoldThenHold()
+                    cancelTwoFingerLongPress()
                     val liftedId = event.getPointerId(event.actionIndex)
                     val liftedSec = passthroughSecondaryPointers.remove(liftedId)
                     if (liftedSec != null) {
@@ -1938,6 +2076,7 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
                         if (!isExploringUpperArea &&
                             !isCurrentHoldSwipeHoldExecuted &&
                             !isHoldThenHoldExecuted &&
+                            !isTwoFingerLongPressExecuted &&
                             !isHoldTwoFingerSwipeExecuted &&
                             !isFourFingerSwipeExecuted
                         ) {
@@ -1968,6 +2107,7 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
                         if (passthroughSecondaryPointers.isEmpty()) {
                             isCurrentHoldSwipeHoldExecuted = false
                             isHoldThenHoldExecuted = false
+                            isTwoFingerLongPressExecuted = false
                             isHoldTwoFingerSwipeExecuted = false
                             isFourFingerSwipeExecuted = false
                             maxSecondaryCountInBatch = 0
@@ -2014,6 +2154,7 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
                 MotionEvent.ACTION_UP -> {
                     cancelHoldAndSwipeHold()
                     cancelHoldThenHold()
+                    cancelTwoFingerLongPress()
                     if (passthroughSecondaryPointers.isNotEmpty() && hadAnchorBeforeSecondaryUp) {
                         val liftedId = event.getPointerId(0)
                         val liftedSec = passthroughSecondaryPointers[liftedId] ?: passthroughSecondaryPointers.values.first()
@@ -2023,7 +2164,7 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
                         val dx = liftedSec.lastX - liftedSec.startX
                         val dy = liftedSec.lastY - liftedSec.startY
                         val savedKey = savedAnchorKeyForSecondary
-                        val alreadyExecuted = isCurrentHoldSwipeHoldExecuted || isHoldThenHoldExecuted || isHoldTwoFingerSwipeExecuted || isFourFingerSwipeExecuted
+                        val alreadyExecuted = isCurrentHoldSwipeHoldExecuted || isHoldThenHoldExecuted || isTwoFingerLongPressExecuted || isHoldTwoFingerSwipeExecuted || isFourFingerSwipeExecuted
                         val batchCount = maxSecondaryCountInBatch
                         val wasExploringUpper = isExploringUpperArea
                         resetPassthroughExploreState()
@@ -6373,6 +6514,32 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
                                     info.addAction(AccessibilityNodeInfoCompat.AccessibilityActionCompat(com.kazumaproject.core.R.id.action_flick_right, "文末まで読み上げ (右フリック)"))
                                     info.addAction(AccessibilityNodeInfoCompat.AccessibilityActionCompat(com.kazumaproject.core.R.id.action_flick_bottom, "カーソル位置読み上げ (下フリック)"))
                                 }
+                                Key.KeyDakutenSmall -> {
+                                    if (binding.keySmallLetter.drawable == cachedLanguageDrawable) {
+                                        info.addAction(
+                                            AccessibilityNodeInfoCompat.AccessibilityActionCompat(
+                                                AccessibilityNodeInfoCompat.ACTION_LONG_CLICK,
+                                                "キーボード一覧を表示"
+                                            )
+                                        )
+                                    } else {
+                                        val keyInfo = currentInputMode.value.next(keyMap = keyMap, key = key, isTablet = false)
+                                        if (keyInfo is KeyInfo.KeyTapFlickInfo) {
+                                            keyInfo.flickLeft?.let {
+                                                info.addAction(AccessibilityNodeInfoCompat.AccessibilityActionCompat(com.kazumaproject.core.R.id.action_flick_left, "${it.toAccessibilityName()} (左フリック)"))
+                                            }
+                                            keyInfo.flickTop?.let {
+                                                info.addAction(AccessibilityNodeInfoCompat.AccessibilityActionCompat(com.kazumaproject.core.R.id.action_flick_top, "${it.toAccessibilityName()} (上フリック)"))
+                                            }
+                                            keyInfo.flickRight?.let {
+                                                info.addAction(AccessibilityNodeInfoCompat.AccessibilityActionCompat(com.kazumaproject.core.R.id.action_flick_right, "${it.toAccessibilityName()} (右フリック)"))
+                                            }
+                                            keyInfo.flickBottom?.let {
+                                                info.addAction(AccessibilityNodeInfoCompat.AccessibilityActionCompat(com.kazumaproject.core.R.id.action_flick_bottom, "${it.toAccessibilityName()} (下フリック)"))
+                                            }
+                                        }
+                                    }
+                                }
                                 else -> {
                                     val keyInfo = currentInputMode.value.next(keyMap = keyMap, key = key, isTablet = false)
                                     if (keyInfo is KeyInfo.KeyTapFlickInfo) {
@@ -6409,6 +6576,13 @@ class TenKey(context: Context, attributeSet: AttributeSet) :
                         args: android.os.Bundle?
                     ): Boolean {
                         if (isAyameMode) {
+                            if (action == AccessibilityNodeInfoCompat.ACTION_LONG_CLICK &&
+                                key == Key.KeyDakutenSmall &&
+                                binding.keySmallLetter.drawable == cachedLanguageDrawable
+                            ) {
+                                longPressListener?.onLongPress(key)
+                                return true
+                            }
                             val gesture = when (action) {
                                 com.kazumaproject.core.R.id.action_flick_left -> GestureType.FlickLeft
                                 com.kazumaproject.core.R.id.action_flick_top -> GestureType.FlickTop

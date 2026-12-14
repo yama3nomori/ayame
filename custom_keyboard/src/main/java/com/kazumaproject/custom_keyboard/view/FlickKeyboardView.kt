@@ -239,6 +239,7 @@ class FlickKeyboardView @JvmOverloads constructor(
         fun onCursorStartOfText()
         fun onCursorEndOfText()
         fun onToggleSelectMode()
+        fun onStartVoiceInput()
         fun onSelectAll()
         fun onCut()
         fun onCopy()
@@ -267,6 +268,9 @@ class FlickKeyboardView @JvmOverloads constructor(
     )
 
     private var passthroughActivePointerId: Int = MotionEvent.INVALID_POINTER_ID
+    private var passthroughPrimaryDownTime: Long = 0L
+    private var passthroughPrimaryStartX: Float = 0f
+    private var passthroughPrimaryStartY: Float = 0f
     private val passthroughSecondaryPointers = LinkedHashMap<Int, SecondaryPointerState>()
     private var maxSecondaryCountInBatch: Int = 0
     private var hadAnchorBeforeSecondaryUp: Boolean = false
@@ -275,6 +279,7 @@ class FlickKeyboardView @JvmOverloads constructor(
     private var anchorRefY: Float = 0f
     private var isCurrentHoldSwipeHoldExecuted: Boolean = false
     private var isHoldThenHoldExecuted: Boolean = false
+    private var isTwoFingerLongPressExecuted: Boolean = false
     private var isHoldTwoFingerSwipeExecuted: Boolean = false
     private var isFourFingerSwipeExecuted: Boolean = false
     private var pendingHoldSwipeHoldDir: Int = 0
@@ -286,12 +291,60 @@ class FlickKeyboardView @JvmOverloads constructor(
     private var fourFingerStartY: Float = 0f
     private var fourFingerStartX: Float = 0f
     private var isTrackingFourFingerSwipe: Boolean = false
+    private val normalTouchStartPositions = mutableMapOf<Int, Pair<Float, Float>>()
+    private var normalFirstPointerDownTime: Long = 0L
+    private var isNormalTwoFingerLongPressScheduled: Boolean = false
+    private var isNormalTwoFingerLongPressTriggered: Boolean = false
 
     private val holdSwipeThresholdPx: Float = 40f * context.resources.displayMetrics.density
     private val holdSwipeHoldMoveSlopPx: Float = 12f * context.resources.displayMetrics.density
     private val holdSwipeHoldTimeoutMs: Long = 400L
+    private val simultaneousTwoFingerThresholdMs: Long = 150L
+    private val twoFingerLongPressTimeoutMs: Long = 450L
 
     private var announceTextRunnable: Runnable? = null
+
+    private val twoFingerLongPressRunnable = Runnable {
+        if (passthroughActivePointerId != MotionEvent.INVALID_POINTER_ID &&
+            passthroughSecondaryPointers.size == 1 &&
+            !hadAnchorBeforeSecondaryUp &&
+            !isExploringUpperArea &&
+            !isCurrentHoldSwipeHoldExecuted &&
+            !isHoldThenHoldExecuted &&
+            !isTwoFingerLongPressExecuted &&
+            !isHoldTwoFingerSwipeExecuted &&
+            !isFourFingerSwipeExecuted
+        ) {
+            val sec = passthroughSecondaryPointers.values.first()
+            val dx = sec.lastX - sec.startX
+            val dy = sec.lastY - sec.startY
+            if (abs(dx) <= holdSwipeThresholdPx && abs(dy) <= holdSwipeThresholdPx) {
+                isTwoFingerLongPressExecuted = true
+                hasSplitTapInputOccurred = true
+                resetHoverDragStates()
+                announceTextRunnable?.let { removeCallbacks(it) }
+                setPressedKeyVisual(null)
+                onPassthroughHoldSwipeListener?.onStartVoiceInput()
+            }
+        }
+    }
+
+    private val normalTwoFingerLongPressRunnable = Runnable {
+        if (isNormalTwoFingerLongPressScheduled &&
+            !isNormalTwoFingerLongPressTriggered &&
+            !isTrackingFourFingerSwipe
+        ) {
+            isNormalTwoFingerLongPressScheduled = false
+            isNormalTwoFingerLongPressTriggered = true
+            val now = android.os.SystemClock.uptimeMillis()
+            val cancelEvent = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
+            super.dispatchTouchEvent(cancelEvent)
+            cancelEvent.recycle()
+            resetHoverDragStates()
+            setPressedKeyVisual(null)
+            onPassthroughHoldSwipeListener?.onStartVoiceInput()
+        }
+    }
 
     private val holdThenHoldRunnable = Runnable {
         if (passthroughActivePointerId != MotionEvent.INVALID_POINTER_ID &&
@@ -300,6 +353,7 @@ class FlickKeyboardView @JvmOverloads constructor(
             !isExploringUpperArea &&
             !isCurrentHoldSwipeHoldExecuted &&
             !isHoldThenHoldExecuted &&
+            !isTwoFingerLongPressExecuted &&
             !isHoldTwoFingerSwipeExecuted
         ) {
             val sec = passthroughSecondaryPointers.values.first()
@@ -322,6 +376,7 @@ class FlickKeyboardView @JvmOverloads constructor(
             !isExploringUpperArea &&
             !isCurrentHoldSwipeHoldExecuted &&
             !isHoldThenHoldExecuted &&
+            !isTwoFingerLongPressExecuted &&
             !isHoldTwoFingerSwipeExecuted
         ) {
             val sec = passthroughSecondaryPointers.values.first()
@@ -348,6 +403,15 @@ class FlickKeyboardView @JvmOverloads constructor(
                 }
             }
         }
+    }
+
+    private fun cancelTwoFingerLongPress() {
+        removeCallbacks(twoFingerLongPressRunnable)
+    }
+
+    private fun cancelNormalTwoFingerLongPress() {
+        isNormalTwoFingerLongPressScheduled = false
+        removeCallbacks(normalTwoFingerLongPressRunnable)
     }
 
     private fun cancelHoldThenHold() {
@@ -469,18 +533,24 @@ class FlickKeyboardView @JvmOverloads constructor(
     private fun resetPassthroughExploreState() {
         cancelHoldAndSwipeHold()
         cancelHoldThenHold()
+        cancelTwoFingerLongPress()
+        cancelNormalTwoFingerLongPress()
         announceTextRunnable?.let { removeCallbacks(it) }
         if (isExploringUpperArea) {
             onUpperAreaExploreFinish?.invoke()
             isExploringUpperArea = false
         }
         passthroughActivePointerId = MotionEvent.INVALID_POINTER_ID
+        passthroughPrimaryDownTime = 0L
+        passthroughPrimaryStartX = 0f
+        passthroughPrimaryStartY = 0f
         passthroughSecondaryPointers.clear()
         maxSecondaryCountInBatch = 0
         hadAnchorBeforeSecondaryUp = false
         savedAnchorViewForSecondary = null
         isCurrentHoldSwipeHoldExecuted = false
         isHoldThenHoldExecuted = false
+        isTwoFingerLongPressExecuted = false
         isHoldTwoFingerSwipeExecuted = false
         isFourFingerSwipeExecuted = false
         hasSplitTapInputOccurred = false
@@ -1954,6 +2024,14 @@ class FlickKeyboardView @JvmOverloads constructor(
                                 }
                             }
                         }
+                        if (keyData.action == KeyAction.SwitchToNextIme) {
+                            info.addAction(
+                                AccessibilityNodeInfoCompat.AccessibilityActionCompat(
+                                    AccessibilityNodeInfoCompat.ACTION_LONG_CLICK,
+                                    "キーボード一覧を表示"
+                                )
+                            )
+                        }
                     } else {
                         info.isClickable = false
                         info.isLongClickable = false
@@ -1968,6 +2046,12 @@ class FlickKeyboardView @JvmOverloads constructor(
                     args: android.os.Bundle?
                 ): Boolean {
                     if (isTouchExplorationEnabled()) {
+                        if (action == AccessibilityNodeInfoCompat.ACTION_LONG_CLICK &&
+                            keyData.action == KeyAction.SwitchToNextIme
+                        ) {
+                            this@FlickKeyboardView.listener?.onActionLongPress(KeyAction.SwitchToNextIme)
+                            return true
+                        }
                         val direction = getFlickDirectionFromActionId(action)
                         if (direction != null) {
                             val flickActionMap = (currentLayout?.flickKeyMaps?.get(keyData.label)
@@ -2105,7 +2189,33 @@ class FlickKeyboardView @JvmOverloads constructor(
         }
         if (isGestureEnabled) {
             when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    cancelNormalTwoFingerLongPress()
+                    normalTouchStartPositions.clear()
+                    isNormalTwoFingerLongPressTriggered = false
+                    normalFirstPointerDownTime = ev.eventTime
+                    normalTouchStartPositions[ev.getPointerId(0)] = Pair(ev.getX(0), ev.getY(0))
+                }
                 MotionEvent.ACTION_POINTER_DOWN -> {
+                    val idx = ev.actionIndex
+                    normalTouchStartPositions[ev.getPointerId(idx)] = Pair(ev.getX(idx), ev.getY(idx))
+                    if (isNormalTwoFingerLongPressTriggered) {
+                        return true
+                    }
+                    if (ev.pointerCount == 2 && !isTrackingFourFingerSwipe) {
+                        val firstStart = normalTouchStartPositions[ev.getPointerId(0)]
+                        val firstMoved = firstStart != null && (
+                            abs(ev.getX(0) - firstStart.first) > holdSwipeThresholdPx ||
+                                abs(ev.getY(0) - firstStart.second) > holdSwipeThresholdPx
+                            )
+                        if ((ev.eventTime - normalFirstPointerDownTime) < simultaneousTwoFingerThresholdMs && !firstMoved) {
+                            cancelNormalTwoFingerLongPress()
+                            isNormalTwoFingerLongPressScheduled = true
+                            postDelayed(normalTwoFingerLongPressRunnable, twoFingerLongPressTimeoutMs)
+                        }
+                    } else {
+                        cancelNormalTwoFingerLongPress()
+                    }
                     if (ev.pointerCount >= 4 && !isTrackingFourFingerSwipe) {
                         var sumX = 0f
                         var sumY = 0f
@@ -2121,6 +2231,20 @@ class FlickKeyboardView @JvmOverloads constructor(
                     }
                 }
                 MotionEvent.ACTION_MOVE -> {
+                    if (isNormalTwoFingerLongPressTriggered) {
+                        return true
+                    }
+                    if (isNormalTwoFingerLongPressScheduled) {
+                        for (i in 0 until ev.pointerCount) {
+                            val start = normalTouchStartPositions[ev.getPointerId(i)] ?: continue
+                            if (abs(ev.getX(i) - start.first) > holdSwipeThresholdPx ||
+                                abs(ev.getY(i) - start.second) > holdSwipeThresholdPx
+                            ) {
+                                cancelNormalTwoFingerLongPress()
+                                break
+                            }
+                        }
+                    }
                     if (isTrackingFourFingerSwipe) {
                         if (!isFourFingerSwipeExecuted && ev.pointerCount >= 4) {
                             var sumX = 0f
@@ -2141,7 +2265,19 @@ class FlickKeyboardView @JvmOverloads constructor(
                         return true
                     }
                 }
+                MotionEvent.ACTION_POINTER_UP -> {
+                    cancelNormalTwoFingerLongPress()
+                    if (isNormalTwoFingerLongPressTriggered) {
+                        return true
+                    }
+                }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    cancelNormalTwoFingerLongPress()
+                    normalTouchStartPositions.clear()
+                    if (isNormalTwoFingerLongPressTriggered) {
+                        isNormalTwoFingerLongPressTriggered = false
+                        return true
+                    }
                     if (isTrackingFourFingerSwipe) {
                         isTrackingFourFingerSwipe = false
                         isFourFingerSwipeExecuted = false
@@ -2161,30 +2297,59 @@ class FlickKeyboardView @JvmOverloads constructor(
             MotionEvent.ACTION_DOWN -> {
                 resetPassthroughExploreState()
                 passthroughActivePointerId = event.getPointerId(0)
+                passthroughPrimaryDownTime = event.eventTime
+                passthroughPrimaryStartX = event.getX(0)
+                passthroughPrimaryStartY = event.getY(0)
                 pointerIndex = 0
                 normalizedAction = MotionEvent.ACTION_HOVER_ENTER
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
+                cancelHoldAndSwipeHold()
+                cancelHoldThenHold()
+                cancelTwoFingerLongPress()
                 if (passthroughActivePointerId != MotionEvent.INVALID_POINTER_ID && !isExploringUpperArea) {
                     val secIdx = event.actionIndex
                     val secId = event.getPointerId(secIdx)
                     val sx = event.getX(secIdx)
                     val sy = event.getY(secIdx)
-                    if (passthroughSecondaryPointers.isEmpty()) {
+                    val isNewBatch = passthroughSecondaryPointers.isEmpty()
+                    var isSimultaneousTwoFinger = false
+                    if (isNewBatch) {
+                        isCurrentHoldSwipeHoldExecuted = false
+                        isHoldThenHoldExecuted = false
+                        isTwoFingerLongPressExecuted = false
+                        isHoldTwoFingerSwipeExecuted = false
+                        isFourFingerSwipeExecuted = false
+                        maxSecondaryCountInBatch = 0
                         val activeIdx = event.findPointerIndex(passthroughActivePointerId)
                         if (activeIdx >= 0) {
                             anchorRefX = event.getX(activeIdx)
                             anchorRefY = event.getY(activeIdx)
+                            val primaryMovedBeforeSecond =
+                                abs(anchorRefX - passthroughPrimaryStartX) > holdSwipeThresholdPx ||
+                                    abs(anchorRefY - passthroughPrimaryStartY) > holdSwipeThresholdPx
+                            isSimultaneousTwoFinger = !hasSplitTapInputOccurred &&
+                                !hadAnchorBeforeSecondaryUp &&
+                                (event.eventTime - passthroughPrimaryDownTime) < simultaneousTwoFingerThresholdMs &&
+                                !primaryMovedBeforeSecond
                         }
                     }
                     passthroughSecondaryPointers[secId] = SecondaryPointerState(secId, sx, sy, sx, sy)
                     if (passthroughSecondaryPointers.size > maxSecondaryCountInBatch) {
                         maxSecondaryCountInBatch = passthroughSecondaryPointers.size
                     }
-                    cancelHoldAndSwipeHold()
-                    cancelHoldThenHold()
-                    if (passthroughSecondaryPointers.size == 1 && !hadAnchorBeforeSecondaryUp) {
-                        postDelayed(holdThenHoldRunnable, holdSwipeHoldTimeoutMs)
+                    if (passthroughSecondaryPointers.size == 1 &&
+                        !hadAnchorBeforeSecondaryUp &&
+                        !isCurrentHoldSwipeHoldExecuted &&
+                        !isHoldThenHoldExecuted &&
+                        !isTwoFingerLongPressExecuted &&
+                        !isHoldTwoFingerSwipeExecuted
+                    ) {
+                        if (isSimultaneousTwoFinger) {
+                            postDelayed(twoFingerLongPressRunnable, twoFingerLongPressTimeoutMs)
+                        } else {
+                            postDelayed(holdThenHoldRunnable, holdSwipeHoldTimeoutMs)
+                        }
                     }
                 }
                 return true
@@ -2212,6 +2377,7 @@ class FlickKeyboardView @JvmOverloads constructor(
                         }
                         if (abs(sDx) > holdSwipeThresholdPx || abs(sDy) > holdSwipeThresholdPx || anchorMoved) {
                             cancelHoldThenHold()
+                            cancelTwoFingerLongPress()
                         }
                         val dir = if (abs(sDx) > abs(sDy)) {
                             if (sDx < -holdSwipeThresholdPx) 1 else if (sDx > holdSwipeThresholdPx) 2 else 0
@@ -2219,7 +2385,7 @@ class FlickKeyboardView @JvmOverloads constructor(
                             if (sDy < -holdSwipeThresholdPx) 3 else if (sDy > holdSwipeThresholdPx) 4 else 0
                         }
                         if (dir != 0 && !anchorMoved) {
-                            if (!isCurrentHoldSwipeHoldExecuted && !isHoldThenHoldExecuted && !isHoldTwoFingerSwipeExecuted) {
+                            if (!isCurrentHoldSwipeHoldExecuted && !isHoldThenHoldExecuted && !isTwoFingerLongPressExecuted && !isHoldTwoFingerSwipeExecuted) {
                                 if (pendingHoldSwipeHoldDir != dir) {
                                     pendingHoldSwipeHoldDir = dir
                                     holdSwipeHoldAnchorX = sec.lastX
@@ -2241,6 +2407,7 @@ class FlickKeyboardView @JvmOverloads constructor(
                     } else {
                         cancelHoldAndSwipeHold()
                         cancelHoldThenHold()
+                        cancelTwoFingerLongPress()
                     }
                     return true
                 }
@@ -2253,6 +2420,7 @@ class FlickKeyboardView @JvmOverloads constructor(
             MotionEvent.ACTION_POINTER_UP -> {
                 cancelHoldAndSwipeHold()
                 cancelHoldThenHold()
+                cancelTwoFingerLongPress()
                 val liftedId = event.getPointerId(event.actionIndex)
                 val liftedSec = passthroughSecondaryPointers.remove(liftedId)
                 if (liftedSec != null) {
@@ -2264,6 +2432,7 @@ class FlickKeyboardView @JvmOverloads constructor(
                     if (!isExploringUpperArea &&
                         !isCurrentHoldSwipeHoldExecuted &&
                         !isHoldThenHoldExecuted &&
+                        !isTwoFingerLongPressExecuted &&
                         !isHoldTwoFingerSwipeExecuted &&
                         !isFourFingerSwipeExecuted
                     ) {
@@ -2293,6 +2462,7 @@ class FlickKeyboardView @JvmOverloads constructor(
                     if (passthroughSecondaryPointers.isEmpty()) {
                         isCurrentHoldSwipeHoldExecuted = false
                         isHoldThenHoldExecuted = false
+                        isTwoFingerLongPressExecuted = false
                         isHoldTwoFingerSwipeExecuted = false
                         isFourFingerSwipeExecuted = false
                         maxSecondaryCountInBatch = 0
@@ -2341,6 +2511,7 @@ class FlickKeyboardView @JvmOverloads constructor(
             MotionEvent.ACTION_UP -> {
                 cancelHoldAndSwipeHold()
                 cancelHoldThenHold()
+                cancelTwoFingerLongPress()
                 if (passthroughSecondaryPointers.isNotEmpty() && hadAnchorBeforeSecondaryUp) {
                     val liftedId = event.getPointerId(0)
                     val liftedSec = passthroughSecondaryPointers[liftedId] ?: passthroughSecondaryPointers.values.first()
@@ -2350,7 +2521,7 @@ class FlickKeyboardView @JvmOverloads constructor(
                     val dx = liftedSec.lastX - liftedSec.startX
                     val dy = liftedSec.lastY - liftedSec.startY
                     val savedView = savedAnchorViewForSecondary
-                    val alreadyExecuted = isCurrentHoldSwipeHoldExecuted || isHoldThenHoldExecuted || isHoldTwoFingerSwipeExecuted || isFourFingerSwipeExecuted
+                    val alreadyExecuted = isCurrentHoldSwipeHoldExecuted || isHoldThenHoldExecuted || isTwoFingerLongPressExecuted || isHoldTwoFingerSwipeExecuted || isFourFingerSwipeExecuted
                     val batchCount = maxSecondaryCountInBatch
                     val wasExploringUpper = isExploringUpperArea
                     resetPassthroughExploreState()
@@ -3699,6 +3870,7 @@ class FlickKeyboardView @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
+        cancelNormalTwoFingerLongPress()
         if (isPassthroughMode) {
             resetPassthroughExploreState()
             onPassthroughRegionChanged?.invoke(null)

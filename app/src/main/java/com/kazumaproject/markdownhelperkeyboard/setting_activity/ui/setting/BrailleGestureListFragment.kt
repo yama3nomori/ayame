@@ -153,6 +153,9 @@ class BrailleGestureListFragment : Fragment() {
         GestureListItem.Entry(R.string.braille_gesture_hold_2f_up_op, R.string.braille_gesture_hold_2f_up_desc),
         GestureListItem.Entry(R.string.braille_gesture_hold_2f_down_op, R.string.braille_gesture_hold_2f_down_desc),
 
+        GestureListItem.Header(R.string.braille_gesture_section_two_finger),
+        GestureListItem.Entry(R.string.braille_gesture_2f_long_press_op, R.string.braille_gesture_2f_long_press_desc),
+
         GestureListItem.Header(R.string.braille_gesture_section_four_finger),
         GestureListItem.Entry(R.string.braille_gesture_4f_up_op, R.string.braille_gesture_4f_up_desc),
     )

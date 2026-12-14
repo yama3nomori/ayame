@@ -17,6 +17,7 @@ import android.widget.ArrayAdapter
 import android.widget.EditText
 import android.widget.Spinner
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.MenuHost
@@ -36,6 +37,13 @@ import java.io.FileOutputStream
 
 @AndroidEntryPoint
 class UserTemplateFragment : Fragment() {
+
+    companion object {
+        const val ARG_OPEN_ADD_FORM = "open_add_form"
+        const val ARG_CLOSE_ON_BACK = "close_on_back"
+    }
+
+    private var closeOnBack: Boolean = false
 
     private val viewModel: UserTemplateViewModel by viewModels()
 
@@ -62,8 +70,9 @@ class UserTemplateFragment : Fragment() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val shouldShowUp = arguments?.getBoolean(ARG_CLOSE_ON_BACK, false) == true
         (activity as AppCompatActivity).supportActionBar?.apply {
-            setDisplayHomeAsUpEnabled(false)
+            setDisplayHomeAsUpEnabled(shouldShowUp)
             show()
         }
     }
@@ -84,6 +93,22 @@ class UserTemplateFragment : Fragment() {
         setupListeners()
         observeViewModel()
         resetInputFields()
+        closeOnBack = arguments?.getBoolean(ARG_CLOSE_ON_BACK, false) == true
+        if (closeOnBack) {
+            (activity as? AppCompatActivity)?.supportActionBar?.setDisplayHomeAsUpEnabled(true)
+            requireActivity().onBackPressedDispatcher.addCallback(
+                viewLifecycleOwner,
+                object : OnBackPressedCallback(true) {
+                    override fun handleOnBackPressed() {
+                        requireActivity().finish()
+                    }
+                }
+            )
+        }
+        if (arguments?.getBoolean(ARG_OPEN_ADD_FORM, false) == true) {
+            arguments?.putBoolean(ARG_OPEN_ADD_FORM, false)
+            openAddWordForm()
+        }
     }
 
     private fun setupMenu() {
@@ -225,20 +250,36 @@ class UserTemplateFragment : Fragment() {
         binding.recyclerViewUserWords.adapter = adapter
     }
 
+    private fun openAddWordForm() {
+        binding.cardViewAddWord.isGone = false
+        binding.layoutExplanation.isGone = true
+        binding.fabAddWord.setImageResource(com.kazumaproject.core.R.drawable.remove)
+        binding.fabAddWord.contentDescription = "定型文の追加フォームを閉じる"
+        binding.editTextWord.post {
+            if (_binding == null) return@post
+            binding.editTextWord.requestFocus()
+            binding.editTextWord.sendAccessibilityEvent(
+                android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED
+            )
+            binding.editTextWord.performAccessibilityAction(
+                android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS,
+                null
+            )
+            val imm =
+                context?.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.showSoftInput(binding.editTextWord, InputMethodManager.SHOW_IMPLICIT)
+        }
+    }
+
     private fun setupListeners() {
         binding.fabAddWord.setOnClickListener {
             val isCurrentlyGone = binding.cardViewAddWord.isGone
-            binding.cardViewAddWord.isGone = !isCurrentlyGone
-
-            if (!binding.cardViewAddWord.isGone) { // CardView is now VISIBLE
-                binding.layoutExplanation.isGone = true // Hide explanation
-                binding.fabAddWord.setImageResource(com.kazumaproject.core.R.drawable.remove)
-                binding.editTextWord.requestFocus()
-                val imm =
-                    context?.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-                imm?.showSoftInput(binding.editTextWord, InputMethodManager.SHOW_IMPLICIT)
+            if (isCurrentlyGone) {
+                openAddWordForm()
             } else { // CardView is now GONE
+                binding.cardViewAddWord.isGone = true
                 binding.fabAddWord.setImageResource(android.R.drawable.ic_input_add)
+                binding.fabAddWord.contentDescription = "定型文を追加"
                 hideKeyboardAndClearFocus()
             }
         }
@@ -252,6 +293,7 @@ class UserTemplateFragment : Fragment() {
             if (!binding.layoutExplanation.isGone) { // Explanation is now VISIBLE
                 binding.cardViewAddWord.isGone = true // Hide add card
                 binding.fabAddWord.setImageResource(android.R.drawable.ic_input_add)
+                binding.fabAddWord.contentDescription = "定型文を追加"
                 hideKeyboardAndClearFocus()
             }
         }
@@ -294,6 +336,7 @@ class UserTemplateFragment : Fragment() {
         resetInputFields()
         binding.cardViewAddWord.isGone = true
         binding.fabAddWord.setImageResource(android.R.drawable.ic_input_add)
+        binding.fabAddWord.contentDescription = "定型文を追加"
         hideKeyboardAndClearFocus()
     }
 

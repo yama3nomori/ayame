@@ -1587,6 +1587,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         listAdapter.tamachiRepository = tamachiRepository
 
         keyboardSelectionPopupWindow?.dismiss()
+        dismissKeyboardListOverlay(restorePassthrough = false)
         addUserDictionaryPopup?.dismiss()
         _keyboardSymbolViewState.update { false }
         _selectMode.update { false }
@@ -2079,6 +2080,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         super.onWindowHidden()
         isIMEWindowShown = false
         Timber.d("onWindowHidden")
+        dismissKeyboardListOverlay(restorePassthrough = false)
         com.kazumaproject.markdownhelperkeyboard.braille.BraillePassthroughAccessibilityService.clearPassthroughRegion()
         mainLayoutBinding?.accessibilityAnnouncementView?.text = ""
         floatingKeyboardBinding?.accessibilityAnnouncementView?.text = ""
@@ -2094,6 +2096,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         super.onFinishInputView(finishingInput)
         resetDirectInputEnglishChar()
         Timber.d("onFinishInputView: finishingInput=$finishingInput")
+        dismissKeyboardListOverlay(restorePassthrough = false)
         mediaSession?.isActive = false
         com.kazumaproject.markdownhelperkeyboard.braille.BraillePassthroughAccessibilityService.clearPassthroughRegion()
 
@@ -2191,6 +2194,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         floatingKeyboardView = null
         floatingModeSwitchWindow = null
         keyboardSelectionPopupWindow = null
+        dismissKeyboardListOverlay(restorePassthrough = false)
         hasHardwareKeyboardConnected = null
         clipboardManager.removePrimaryClipChangedListener(clipboardListener)
         filteredCandidateList = null
@@ -3570,7 +3574,10 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
 
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-
+        if (keyCode == KeyEvent.KEYCODE_BACK && keyboardListOverlayView != null) {
+            dismissKeyboardListOverlay(restorePassthrough = true)
+            return true
+        }
 
         if (keyCode == 132 || keyCode == 133 || keyCode == 134) {
             event?.startTracking()
@@ -5101,6 +5108,11 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                     Toast.makeText(this@IMEService, message, Toast.LENGTH_SHORT).show()
                 }
 
+                override fun onStartVoiceInput() {
+                    vibrateKeyInput()
+                    startVoiceInput(mainView)
+                }
+
                 override fun onSelectAll() {
                     playSoundKeyInput()
                     vibrateKeyInput()
@@ -6253,6 +6265,22 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
     }
 
     private var keyboardSelectionPopupWindow: PopupWindow? = null
+    private var keyboardListOverlayView: View? = null
+    private val keyboardListHiddenSiblingA11yStates = mutableListOf<Pair<View, Int>>()
+
+    private fun dismissKeyboardListOverlay(restorePassthrough: Boolean = false) {
+        val overlay = keyboardListOverlayView ?: return
+        keyboardListOverlayView = null
+        onKeyboardSwitchLongPressUp = false
+        (overlay.parent as? ViewGroup)?.removeView(overlay)
+        keyboardListHiddenSiblingA11yStates.forEach { (view, prevState) ->
+            view.importantForAccessibility = prevState
+        }
+        keyboardListHiddenSiblingA11yStates.clear()
+        if (restorePassthrough) {
+            com.kazumaproject.markdownhelperkeyboard.braille.BraillePassthroughAccessibilityService.resumePassthroughRegion()
+        }
+    }
 
     private fun registerNGWord(
         insertString: String, candidate: Candidate, candidatePosition: Int
@@ -6312,20 +6340,31 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         }
     }
 
-    private fun showListPopup() {
+    private fun showListPopup(allowWhenComposing: Boolean = false) {
+        if (!allowWhenComposing && inputString.value.isNotEmpty()) return
         onKeyboardSwitchLongPressUp = true
-        if (inputString.value.isNotEmpty()) return
+        keyboardSelectionPopupWindow?.dismiss()
+        dismissKeyboardListOverlay(restorePassthrough = false)
 
         mainLayoutBinding?.let { mainView ->
-            val inflater = getSystemService(Context.LAYOUT_INFLATER_SERVICE) as LayoutInflater
-            val popupView = inflater.inflate(R.layout.popup_list_layout, mainView.root, false)
+            com.kazumaproject.markdownhelperkeyboard.braille.BraillePassthroughAccessibilityService.suspendPassthroughRegion()
 
-            when (keyboardThemeMode) {
-                "custom" -> popupView.setDrawableSolidColor(customThemeKeyColor ?: Color.WHITE)
+            val rootContainer = mainView.root as? ViewGroup ?: return
+            val inflater = LayoutInflater.from(rootContainer.context)
+            val overlayView = inflater.inflate(R.layout.view_keyboard_list_overlay, rootContainer, false)
+            ViewCompat.setAccessibilityPaneTitle(overlayView, "キーボード一覧")
+
+            val titleView = overlayView.findViewById<TextView>(R.id.keyboard_list_title)
+            val closeButton = overlayView.findViewById<android.widget.Button>(R.id.keyboard_list_close_button)
+            val recyclerView = overlayView.findViewById<RecyclerView>(R.id.keyboard_list_recycler_view)
+
+            if (keyboardThemeMode == "custom") {
+                val baseBg = customThemeBgColor ?: customThemeKeyColor ?: Color.WHITE
+                val baseText = customThemeKeyTextColor ?: Color.BLACK
+                overlayView.setBackgroundColor(baseBg)
+                titleView.setTextColor(baseText)
+                closeButton.setTextColor(baseText)
             }
-
-            val listView = popupView.findViewById<ListView>(R.id.popup_listview)
-            listView.choiceMode = ListView.CHOICE_MODE_SINGLE
 
             // --- 1) 行データを構築（内部→外部の順） ---
             val internalOrder = keyboardOrder.ifEmpty { appPreference.keyboard_order }
@@ -6353,146 +6392,163 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
             }
 
             val externalRows: List<RowItem.External> = listEnabledImeItems()
-                // 任意: 音声入力など除外したい場合は filter を足す
-                // .filter { it.packageName != "com.google.android.tts" }
                 .map { RowItem.External(it) }
 
             val rows: List<RowItem> = internalRows + externalRows
             val internalCount = internalRows.size
+            val selectedIndex = if (currentKeyboardOrder in 0 until internalCount) currentKeyboardOrder else -1
+            val shownAtMs = android.os.SystemClock.uptimeMillis()
 
-            Timber.d("Popup rows size=${rows.size}, internalCount=$internalCount")
-            Timber.d("get all IME list: [${listEnabledImeItems()}]")
+            Timber.d("Popup rows size=${rows.size}, internalCount=$internalCount, selectedIndex=$selectedIndex")
 
-            // --- 2) 2行表示アダプタ ---
-            val adapter = object : ArrayAdapter<RowItem>(
-                this@IMEService,
-                android.R.layout.simple_list_item_2,
-                android.R.id.text1,
-                rows
-            ) {
-                override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                    val view = super.getView(position, convertView, parent)
-                    val text1 = view.findViewById<TextView>(android.R.id.text1)
+            val layoutManager = LinearLayoutManager(rootContainer.context)
+            recyclerView.layoutManager = layoutManager
+            recyclerView.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+                override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+                    val itemView = LayoutInflater.from(parent.context)
+                        .inflate(R.layout.list_item_layout, parent, false)
+                    return object : RecyclerView.ViewHolder(itemView) {}
+                }
 
-                    when (val item = getItem(position)!!) {
-                        is RowItem.Internal -> {
-                            text1.text = item.title
-                        }
+                override fun getItemCount(): Int = rows.size
 
-                        is RowItem.External -> {
-                            text1.text = item.ime.label
-                        }
+                override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+                    val text1 = holder.itemView.findViewById<TextView>(android.R.id.text1)
+                    val label = when (val item = rows[position]) {
+                        is RowItem.Internal -> item.title
+                        is RowItem.External -> item.ime.label.toString()
                     }
+                    val isCurrent = position == selectedIndex
+                    text1.text = label
+                    holder.itemView.isActivated = isCurrent
+                    holder.itemView.isClickable = true
+                    holder.itemView.isFocusable = true
+                    holder.itemView.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                    ViewCompat.setStateDescription(holder.itemView, if (isCurrent) "選択中" else null)
 
-                    // --- custom テーマ対応（選択色・文字色） ---
                     if (keyboardThemeMode == "custom") {
                         val baseBg = customThemeKeyColor ?: Color.WHITE
                         val baseText = customThemeKeyTextColor ?: Color.BLACK
-
-                        val listParent = parent as ListView
-                        val checked = listParent.isItemChecked(position)
-
-                        if (checked) {
+                        if (isCurrent) {
                             val highlightColor =
                                 manipulateColor(customThemeSpecialKeyColor ?: Color.LTGRAY, 1.2f)
-                            view.setBackgroundColor(highlightColor)
+                            holder.itemView.setBackgroundColor(highlightColor)
                             text1.setTextColor(customThemeSpecialKeyTextColor ?: baseText)
                         } else {
-                            view.setBackgroundColor(baseBg)
+                            holder.itemView.setBackgroundColor(baseBg)
                             text1.setTextColor(baseText)
                         }
                     }
 
-                    return view
+                    holder.itemView.setOnClickListener {
+                        if (android.os.SystemClock.uptimeMillis() - shownAtMs < 250L) {
+                            return@setOnClickListener
+                        }
+                        val clickedPos = holder.bindingAdapterPosition
+                        if (clickedPos == RecyclerView.NO_POSITION || clickedPos >= rows.size) {
+                            return@setOnClickListener
+                        }
+                        vibrate()
+                        dismissKeyboardListOverlay(restorePassthrough = false)
+
+                        when (val row = rows[clickedPos]) {
+                            is RowItem.Internal -> {
+                                currentKeyboardOrder = clickedPos
+                                if (enableShowLastShownKeyboardInRestart == true) {
+                                    lastSavedKeyboardPosition = clickedPos
+                                    appPreference.save_last_used_keyboard_position_preference = clickedPos
+                                }
+
+                                val nextType = row.type
+                                when (nextType) {
+                                    KeyboardType.TENKEY, KeyboardType.AYAME_TENKEY, KeyboardType.TENKEY_BETA, KeyboardType.TABLET_KANA, KeyboardType.AYAME_TABLET_KANA -> {
+                                        mainView.keyboardView.setCurrentMode(InputMode.ModeJapanese, announce = false)
+                                    }
+
+                                    KeyboardType.ROMAJI, KeyboardType.AYAME_ROMAJI, KeyboardType.ROMAJI_BETA -> {
+                                        mainView.keyboardView.setCurrentMode(InputMode.ModeJapanese, announce = false)
+                                        mainView.qwertyView.setSwitchNumberLayoutKeyVisibility(false)
+                                    }
+
+                                    KeyboardType.QWERTY, KeyboardType.AYAME_QWERTY, KeyboardType.QWERTY_BETA -> {
+                                        mainView.keyboardView.setCurrentMode(InputMode.ModeEnglish, announce = false)
+                                        mainView.qwertyView.setSwitchNumberLayoutKeyVisibility(false)
+                                    }
+
+                                    KeyboardType.CUSTOM -> { /* 任意 */ }
+
+                                    KeyboardType.NUMERIC, KeyboardType.AYAME_NUMERIC, KeyboardType.NUMERIC_BETA -> {
+                                        mainView.keyboardView.setCurrentMode(InputMode.ModeNumber, announce = false)
+                                    }
+
+                                    KeyboardType.BRAILLE -> {
+                                        mainView.keyboardView.setCurrentMode(InputMode.ModeJapanese, announce = false)
+                                    }
+                                }
+
+                                showKeyboard(nextType, respectNumericInputMode = false)
+                                setKeyboardSizeSwitchKeyboard(mainView)
+                            }
+
+                            is RowItem.External -> {
+                                val imeId = row.ime.id
+                                runCatching {
+                                    if (Build.VERSION.SDK_INT >= 28) {
+                                        switchInputMethod(imeId)
+                                    } else {
+                                        showKeyboardPicker()
+                                    }
+                                }.onFailure {
+                                    showKeyboardPicker()
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
-            listView.adapter = adapter
-            limitListViewVisibleItems(listView, maxVisible = 5)
+            closeButton.setOnClickListener {
+                if (android.os.SystemClock.uptimeMillis() - shownAtMs < 250L) {
+                    return@setOnClickListener
+                }
+                vibrate()
+                dismissKeyboardListOverlay(restorePassthrough = true)
+            }
 
-            // --- 3) PopupWindow ---
-            vibrate()
-            keyboardSelectionPopupWindow = PopupWindow(
-                popupView,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                false
+            // オーバーレイ表示中は背面のキーボード群からTalkBackフォーカスを外す
+            keyboardListHiddenSiblingA11yStates.clear()
+            for (i in 0 until rootContainer.childCount) {
+                val child = rootContainer.getChildAt(i)
+                if (child.id != R.id.accessibility_announcement_view) {
+                    keyboardListHiddenSiblingA11yStates.add(child to child.importantForAccessibility)
+                    child.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                }
+            }
+
+            val density = resources.displayMetrics.density
+            val overlayHeight = rootContainer.height.takeIf { it > 0 } ?: (300 * density).toInt()
+            val params = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                overlayHeight,
+                Gravity.BOTTOM
             )
+            overlayView.elevation = 20f * density
+            rootContainer.addView(overlayView, params)
+            keyboardListOverlayView = overlayView
+            vibrate()
 
-            // 既存の「内部キーボードの選択状態」を復元（範囲チェック必須）
-            if (currentKeyboardOrder in 0 until internalCount) {
-                listView.setItemChecked(currentKeyboardOrder, true)
+            val targetIndex = if (selectedIndex >= 0) selectedIndex else 0
+            if (rows.isNotEmpty()) {
+                layoutManager.scrollToPositionWithOffset(targetIndex, 0)
             }
-
-            // --- 4) クリック処理（内部→今まで通り / 外部→IME切替） ---
-            listView.setOnItemClickListener { _, _, position, _ ->
-                onKeyboardSwitchLongPressUp = false
-                keyboardSelectionPopupWindow?.dismiss()
-
-                when (val row = rows[position]) {
-                    is RowItem.Internal -> {
-                        // 既存挙動：内部キーボード切替
-                        currentKeyboardOrder = position
-                        if (enableShowLastShownKeyboardInRestart == true) {
-                            lastSavedKeyboardPosition = position
-                            appPreference.save_last_used_keyboard_position_preference = position
-                        }
-
-                        val nextType = row.type
-                        when (nextType) {
-                            KeyboardType.TENKEY, KeyboardType.AYAME_TENKEY, KeyboardType.TENKEY_BETA, KeyboardType.TABLET_KANA, KeyboardType.AYAME_TABLET_KANA -> {
-                                mainView.keyboardView.setCurrentMode(InputMode.ModeJapanese, announce = false)
-                            }
-
-
-
-                            KeyboardType.ROMAJI, KeyboardType.AYAME_ROMAJI, KeyboardType.ROMAJI_BETA -> {
-                                mainView.keyboardView.setCurrentMode(InputMode.ModeJapanese, announce = false)
-                                mainView.qwertyView.setSwitchNumberLayoutKeyVisibility(false)
-                            }
-
-                            KeyboardType.QWERTY, KeyboardType.AYAME_QWERTY, KeyboardType.QWERTY_BETA -> {
-                                mainView.keyboardView.setCurrentMode(InputMode.ModeEnglish, announce = false)
-                                mainView.qwertyView.setSwitchNumberLayoutKeyVisibility(false)
-                            }
-
-                            KeyboardType.CUSTOM -> { /* 任意 */
-                            }
-
-                            KeyboardType.NUMERIC, KeyboardType.AYAME_NUMERIC, KeyboardType.NUMERIC_BETA -> {
-                                mainView.keyboardView.setCurrentMode(InputMode.ModeNumber, announce = false)
-                            }
-
-                            KeyboardType.BRAILLE -> {
-                                mainView.keyboardView.setCurrentMode(InputMode.ModeJapanese, announce = false)
-                            }
-                        }
-
-                        showKeyboard(nextType, respectNumericInputMode = false)
-                        setKeyboardSizeSwitchKeyboard(mainView)
-                    }
-
-                    is RowItem.External -> {
-                        // 外部IMEへ切替（API 28+ 推奨、失敗時はピッカーへ）
-                        val imeId = row.ime.id
-                        runCatching {
-                            if (Build.VERSION.SDK_INT >= 28) {
-                                switchInputMethod(imeId)
-                            } else {
-                                showKeyboardPicker()
-                            }
-                        }.onFailure {
-                            showKeyboardPicker()
-                        }
-                    }
-                }
-            }
-
-            keyboardSelectionPopupWindow?.setOnDismissListener {
-                onKeyboardSwitchLongPressUp = false
-            }
-
-            keyboardSelectionPopupWindow?.showAtLocation(mainView.root, Gravity.CENTER, 0, 0)
+            overlayView.postDelayed({
+                if (keyboardListOverlayView !== overlayView) return@postDelayed
+                titleView.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED)
+                titleView.performAccessibilityAction(
+                    AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS,
+                    null
+                )
+            }, 150L)
         }
     }
 
@@ -6501,15 +6557,20 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         val visibleCount = minOf(maxVisible, adapter.count)
         if (visibleCount <= 0) return
 
+        val widthSpec = if (listView.layoutParams.width > 0) {
+            View.MeasureSpec.makeMeasureSpec(listView.layoutParams.width, View.MeasureSpec.EXACTLY)
+        } else {
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        }
+
         var totalHeight = 0
 
-        // 各行を実測して合算（simple_list_item_2 等でもOK）
+        // 各行を実測して合算
         for (i in 0 until visibleCount) {
             val itemView = adapter.getView(i, null, listView)
 
-            // 幅が未確定でも高さはだいたい測れる。より厳密にしたいなら widthSpec を調整。
             itemView.measure(
-                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                widthSpec,
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
             )
             totalHeight += itemView.measuredHeight
@@ -6893,6 +6954,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
      * 全てのキーボードビューを確実に非表示にする
      */
     private fun hideAllKeyboards() {
+        dismissKeyboardListOverlay(restorePassthrough = false)
         com.kazumaproject.markdownhelperkeyboard.braille.BraillePassthroughAccessibilityService.clearPassthroughRegion()
         mainLayoutBinding?.apply {
             keyboardView.isVisible = false
@@ -7530,6 +7592,11 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                     val message = if (newSelectMode) "文字選択モード オン" else "文字選択モード オフ"
                     announceTextForce(message, allowSameText = true)
                     Toast.makeText(this@IMEService, message, Toast.LENGTH_SHORT).show()
+                }
+
+                override fun onStartVoiceInput() {
+                    vibrateKeyInput()
+                    startVoiceInput(mainView)
                 }
 
                 override fun onSelectAll() {
@@ -11708,10 +11775,23 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
             }
         }
         shortcutAdapter?.onItemLongClicked = { type ->
-            if (type == ShortcutType.PASTE) {
-                vibrate()
-                symbolKeyboardInitialMode = SymbolMode.CLIPBOARD
-                _keyboardSymbolViewState.value = true
+            when (type) {
+                ShortcutType.PASTE -> {
+                    vibrate()
+                    symbolKeyboardInitialMode = SymbolMode.CLIPBOARD
+                    _keyboardSymbolViewState.value = true
+                }
+
+                ShortcutType.LAYOUT_SWITCH -> {
+                    showListPopup(allowWhenComposing = true)
+                }
+
+                ShortcutType.TEMPLATE -> {
+                    vibrate()
+                    launchSettingsActivity("user_template_add_request")
+                }
+
+                else -> {}
             }
         }
         shortcutAdapter?.onItemClicked = { type ->
@@ -12050,6 +12130,11 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                     val message = if (newSelectMode) "文字選択モード オン" else "文字選択モード オフ"
                     announceTextForce(message, allowSameText = true)
                     Toast.makeText(this@IMEService, message, Toast.LENGTH_SHORT).show()
+                }
+
+                override fun onStartVoiceInput() {
+                    vibrateKeyInput()
+                    startVoiceInput(mainView)
                 }
 
                 override fun onSelectAll() {

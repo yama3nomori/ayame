@@ -244,6 +244,7 @@ class QWERTYKeyboardView @JvmOverloads constructor(
         fun onCursorStartOfText()
         fun onCursorEndOfText()
         fun onToggleSelectMode()
+        fun onStartVoiceInput()
         fun onSelectAll()
         fun onCut()
         fun onCopy()
@@ -266,6 +267,9 @@ class QWERTYKeyboardView @JvmOverloads constructor(
     var onPassthroughHoldSwipeListener: OnPassthroughHoldSwipeListener? = null
 
     private var passthroughActivePointerId: Int = MotionEvent.INVALID_POINTER_ID
+    private var passthroughPrimaryDownTime: Long = 0L
+    private var passthroughPrimaryStartX: Float = 0f
+    private var passthroughPrimaryStartY: Float = 0f
     private val passthroughSecondaryPointers = mutableMapOf<Int, PassthroughSecondaryPointer>()
     private var maxSecondaryCountInBatch: Int = 0
     private var anchorRefX: Float = 0f
@@ -277,6 +281,7 @@ class QWERTYKeyboardView @JvmOverloads constructor(
     private var holdSwipeHoldAnchorY: Float = 0f
     private var isCurrentHoldSwipeHoldExecuted: Boolean = false
     private var isHoldThenHoldExecuted: Boolean = false
+    private var isTwoFingerLongPressExecuted: Boolean = false
     private var isHoldTwoFingerSwipeExecuted: Boolean = false
     private var isFourFingerSwipeExecuted: Boolean = false
     private var isExploringUpperArea: Boolean = false
@@ -285,12 +290,57 @@ class QWERTYKeyboardView @JvmOverloads constructor(
     private var passthroughOverrideScreenX: Float = 0f
     private var passthroughOverrideScreenY: Float = 0f
     private var passthroughDownTime: Long = 0L
+    private var normalFirstPointerDownTime: Long = 0L
+    private var isNormalTwoFingerLongPressScheduled: Boolean = false
+    private var isNormalTwoFingerLongPressTriggered: Boolean = false
 
     private val holdSwipeThresholdPx: Float = 40f * context.resources.displayMetrics.density
     private val holdSwipeHoldMoveSlopPx: Float = 12f * context.resources.displayMetrics.density
     private val holdSwipeHoldTimeoutMs: Long = 400L
+    private val simultaneousTwoFingerThresholdMs: Long = 150L
+    private val twoFingerLongPressTimeoutMs: Long = 450L
 
     private var announceTextRunnable: Runnable? = null
+
+    private val twoFingerLongPressRunnable = Runnable {
+        if (passthroughActivePointerId != MotionEvent.INVALID_POINTER_ID &&
+            passthroughSecondaryPointers.size == 1 &&
+            !hadAnchorBeforeSecondaryUp &&
+            !isExploringUpperArea &&
+            !isCurrentHoldSwipeHoldExecuted &&
+            !isHoldThenHoldExecuted &&
+            !isTwoFingerLongPressExecuted &&
+            !isHoldTwoFingerSwipeExecuted &&
+            !isFourFingerSwipeExecuted
+        ) {
+            val sec = passthroughSecondaryPointers.values.first()
+            val dx = sec.lastX - sec.startX
+            val dy = sec.lastY - sec.startY
+            if (abs(dx) <= holdSwipeThresholdPx && abs(dy) <= holdSwipeThresholdPx) {
+                isTwoFingerLongPressExecuted = true
+                hasSplitTapInputOccurred = true
+                resetDragVariables()
+                announceTextRunnable?.let { removeCallbacks(it) }
+                onPassthroughHoldSwipeListener?.onStartVoiceInput()
+            }
+        }
+    }
+
+    private val normalTwoFingerLongPressRunnable = Runnable {
+        if (isNormalTwoFingerLongPressScheduled &&
+            !isNormalTwoFingerLongPressTriggered &&
+            !isFourFingerGestureActive
+        ) {
+            isNormalTwoFingerLongPressScheduled = false
+            isNormalTwoFingerLongPressTriggered = true
+            val now = android.os.SystemClock.uptimeMillis()
+            val cancelEvent = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
+            super.dispatchTouchEvent(cancelEvent)
+            cancelEvent.recycle()
+            resetDragVariables()
+            onPassthroughHoldSwipeListener?.onStartVoiceInput()
+        }
+    }
 
     private val holdThenHoldRunnable = Runnable {
         if (passthroughActivePointerId != MotionEvent.INVALID_POINTER_ID &&
@@ -299,6 +349,7 @@ class QWERTYKeyboardView @JvmOverloads constructor(
             !isExploringUpperArea &&
             !isCurrentHoldSwipeHoldExecuted &&
             !isHoldThenHoldExecuted &&
+            !isTwoFingerLongPressExecuted &&
             !isHoldTwoFingerSwipeExecuted
         ) {
             val sec = passthroughSecondaryPointers.values.first()
@@ -321,6 +372,7 @@ class QWERTYKeyboardView @JvmOverloads constructor(
             !isExploringUpperArea &&
             !isCurrentHoldSwipeHoldExecuted &&
             !isHoldThenHoldExecuted &&
+            !isTwoFingerLongPressExecuted &&
             !isHoldTwoFingerSwipeExecuted
         ) {
             val sec = passthroughSecondaryPointers.values.first()
@@ -347,6 +399,15 @@ class QWERTYKeyboardView @JvmOverloads constructor(
                 }
             }
         }
+    }
+
+    private fun cancelTwoFingerLongPress() {
+        removeCallbacks(twoFingerLongPressRunnable)
+    }
+
+    private fun cancelNormalTwoFingerLongPress() {
+        isNormalTwoFingerLongPressScheduled = false
+        removeCallbacks(normalTwoFingerLongPressRunnable)
     }
 
     private fun cancelHoldThenHold() {
@@ -462,18 +523,24 @@ class QWERTYKeyboardView @JvmOverloads constructor(
     private fun resetPassthroughExploreState() {
         cancelHoldAndSwipeHold()
         cancelHoldThenHold()
+        cancelTwoFingerLongPress()
+        cancelNormalTwoFingerLongPress()
         announceTextRunnable?.let { removeCallbacks(it) }
         if (isExploringUpperArea) {
             onUpperAreaExploreFinish?.invoke()
             isExploringUpperArea = false
         }
         passthroughActivePointerId = MotionEvent.INVALID_POINTER_ID
+        passthroughPrimaryDownTime = 0L
+        passthroughPrimaryStartX = 0f
+        passthroughPrimaryStartY = 0f
         passthroughSecondaryPointers.clear()
         maxSecondaryCountInBatch = 0
         hadAnchorBeforeSecondaryUp = false
         savedAnchorViewForSecondary = null
         isCurrentHoldSwipeHoldExecuted = false
         isHoldThenHoldExecuted = false
+        isTwoFingerLongPressExecuted = false
         isHoldTwoFingerSwipeExecuted = false
         isFourFingerSwipeExecuted = false
         hasSplitTapInputOccurred = false
@@ -688,6 +755,14 @@ class QWERTYKeyboardView @JvmOverloads constructor(
                                     info.addAction(androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat(com.kazumaproject.core.R.id.action_flick_right, "文末まで読み上げ (右フリック)"))
                                     info.addAction(androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat(com.kazumaproject.core.R.id.action_flick_bottom, "カーソル位置読み上げ (下フリック)"))
                                 }
+                                QWERTYKey.QWERTYKeySwitchDefaultLayout -> {
+                                    info.addAction(
+                                        androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat(
+                                            androidx.core.view.accessibility.AccessibilityNodeInfoCompat.ACTION_LONG_CLICK,
+                                            "キーボード一覧を表示"
+                                        )
+                                    )
+                                }
                                 else -> {
                                     val romajiMode = romajiModeState.value
                                     val qMode = qwertyMode.value
@@ -739,6 +814,16 @@ class QWERTYKeyboardView @JvmOverloads constructor(
                             info.className = "android.widget.Button"
                             info.isClickable = true
                             info.isLongClickable = true
+                        } else if (key == QWERTYKey.QWERTYKeySwitchDefaultLayout) {
+                            info.className = "android.widget.Button"
+                            info.isClickable = true
+                            info.isLongClickable = true
+                            info.addAction(
+                                androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat(
+                                    androidx.core.view.accessibility.AccessibilityNodeInfoCompat.ACTION_LONG_CLICK,
+                                    "キーボード一覧を表示"
+                                )
+                            )
                         } else {
                             info.className = ""
                             info.setRoleDescription("\u200B")
@@ -754,6 +839,12 @@ class QWERTYKeyboardView @JvmOverloads constructor(
                     action: Int,
                     args: android.os.Bundle?
                 ): Boolean {
+                    if (key == QWERTYKey.QWERTYKeySwitchDefaultLayout &&
+                        action == androidx.core.view.accessibility.AccessibilityNodeInfoCompat.ACTION_LONG_CLICK
+                    ) {
+                        qwertyKeyListener?.onLongPressQWERTYKey(key)
+                        return true
+                    }
                     if (isAyameMode && key != null) {
                         val variationActionIds = listOf(
                             com.kazumaproject.core.R.id.action_qwerty_variation_0,
@@ -1315,12 +1406,14 @@ class QWERTYKeyboardView @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
+        cancelNormalTwoFingerLongPress()
         if (isPassthroughMode) {
             resetPassthroughExploreState()
             onPassthroughRegionChanged?.invoke(null)
         }
         cancelHoldAndSwipeHold()
         cancelHoldThenHold()
+        cancelTwoFingerLongPress()
         announceTextRunnable?.let { removeCallbacks(it) }
         super.onDetachedFromWindow()
     }
@@ -1340,14 +1433,34 @@ class QWERTYKeyboardView @JvmOverloads constructor(
         if (isGestureEnabled) {
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    cancelNormalTwoFingerLongPress()
                     fourFingerStartPositions.clear()
                     isFourFingerGestureActive = false
                     isFourFingerGestureTriggered = false
+                    isNormalTwoFingerLongPressTriggered = false
+                    normalFirstPointerDownTime = ev.eventTime
                     fourFingerStartPositions[ev.getPointerId(0)] = Pair(ev.getX(0), ev.getY(0))
                 }
                 MotionEvent.ACTION_POINTER_DOWN -> {
                     val idx = ev.actionIndex
                     fourFingerStartPositions[ev.getPointerId(idx)] = Pair(ev.getX(idx), ev.getY(idx))
+                    if (isNormalTwoFingerLongPressTriggered) {
+                        return true
+                    }
+                    if (ev.pointerCount == 2 && !isFourFingerGestureActive) {
+                        val firstStart = fourFingerStartPositions[ev.getPointerId(0)]
+                        val firstMoved = firstStart != null && (
+                            abs(ev.getX(0) - firstStart.first) > holdSwipeThresholdPx ||
+                                abs(ev.getY(0) - firstStart.second) > holdSwipeThresholdPx
+                            )
+                        if ((ev.eventTime - normalFirstPointerDownTime) < simultaneousTwoFingerThresholdMs && !firstMoved) {
+                            cancelNormalTwoFingerLongPress()
+                            isNormalTwoFingerLongPressScheduled = true
+                            postDelayed(normalTwoFingerLongPressRunnable, twoFingerLongPressTimeoutMs)
+                        }
+                    } else {
+                        cancelNormalTwoFingerLongPress()
+                    }
                     if (ev.pointerCount >= 4 && !isFourFingerGestureActive) {
                         isFourFingerGestureActive = true
                         isFourFingerGestureTriggered = false
@@ -1361,6 +1474,20 @@ class QWERTYKeyboardView @JvmOverloads constructor(
                     }
                 }
                 MotionEvent.ACTION_MOVE -> {
+                    if (isNormalTwoFingerLongPressTriggered) {
+                        return true
+                    }
+                    if (isNormalTwoFingerLongPressScheduled) {
+                        for (i in 0 until ev.pointerCount) {
+                            val start = fourFingerStartPositions[ev.getPointerId(i)] ?: continue
+                            if (abs(ev.getX(i) - start.first) > holdSwipeThresholdPx ||
+                                abs(ev.getY(i) - start.second) > holdSwipeThresholdPx
+                            ) {
+                                cancelNormalTwoFingerLongPress()
+                                break
+                            }
+                        }
+                    }
                     if (isFourFingerGestureActive) {
                         if (!isFourFingerGestureTriggered) {
                             var swipedUpCount = 0
@@ -1381,6 +1508,10 @@ class QWERTYKeyboardView @JvmOverloads constructor(
                     }
                 }
                 MotionEvent.ACTION_POINTER_UP -> {
+                    cancelNormalTwoFingerLongPress()
+                    if (isNormalTwoFingerLongPressTriggered) {
+                        return true
+                    }
                     if (isFourFingerGestureActive) {
                         if (!isFourFingerGestureTriggered) {
                             val idx = ev.actionIndex
@@ -1398,6 +1529,12 @@ class QWERTYKeyboardView @JvmOverloads constructor(
                     }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    cancelNormalTwoFingerLongPress()
+                    if (isNormalTwoFingerLongPressTriggered) {
+                        fourFingerStartPositions.clear()
+                        isNormalTwoFingerLongPressTriggered = false
+                        return true
+                    }
                     if (isFourFingerGestureActive) {
                         if (ev.actionMasked == MotionEvent.ACTION_UP && !isFourFingerGestureTriggered) {
                             val start = fourFingerStartPositions[ev.getPointerId(0)]
@@ -1528,13 +1665,18 @@ class QWERTYKeyboardView @JvmOverloads constructor(
             MotionEvent.ACTION_DOWN -> {
                 cancelHoldAndSwipeHold()
                 cancelHoldThenHold()
+                cancelTwoFingerLongPress()
                 passthroughActivePointerId = event.getPointerId(0)
+                passthroughPrimaryDownTime = event.eventTime
+                passthroughPrimaryStartX = event.getX(0)
+                passthroughPrimaryStartY = event.getY(0)
                 passthroughSecondaryPointers.clear()
                 maxSecondaryCountInBatch = 0
                 hadAnchorBeforeSecondaryUp = false
                 savedAnchorViewForSecondary = null
                 isCurrentHoldSwipeHoldExecuted = false
                 isHoldThenHoldExecuted = false
+                isTwoFingerLongPressExecuted = false
                 isHoldTwoFingerSwipeExecuted = false
                 isFourFingerSwipeExecuted = false
                 hasSplitTapInputOccurred = false
@@ -1544,15 +1686,18 @@ class QWERTYKeyboardView @JvmOverloads constructor(
             MotionEvent.ACTION_POINTER_DOWN -> {
                 cancelHoldAndSwipeHold()
                 cancelHoldThenHold()
+                cancelTwoFingerLongPress()
                 if (passthroughActivePointerId != MotionEvent.INVALID_POINTER_ID && !isExploringUpperArea) {
                     val secIdx = event.actionIndex
                     val secId = event.getPointerId(secIdx)
                     val sx = event.getX(secIdx)
                     val sy = event.getY(secIdx)
                     val isNewBatch = passthroughSecondaryPointers.isEmpty()
+                    var isSimultaneousTwoFinger = false
                     if (isNewBatch) {
                         isCurrentHoldSwipeHoldExecuted = false
                         isHoldThenHoldExecuted = false
+                        isTwoFingerLongPressExecuted = false
                         isHoldTwoFingerSwipeExecuted = false
                         isFourFingerSwipeExecuted = false
                         maxSecondaryCountInBatch = 0
@@ -1560,6 +1705,13 @@ class QWERTYKeyboardView @JvmOverloads constructor(
                         if (activeIdx >= 0) {
                             anchorRefX = event.getX(activeIdx)
                             anchorRefY = event.getY(activeIdx)
+                            val primaryMovedBeforeSecond =
+                                abs(anchorRefX - passthroughPrimaryStartX) > holdSwipeThresholdPx ||
+                                    abs(anchorRefY - passthroughPrimaryStartY) > holdSwipeThresholdPx
+                            isSimultaneousTwoFinger = !hasSplitTapInputOccurred &&
+                                !hadAnchorBeforeSecondaryUp &&
+                                (event.eventTime - passthroughPrimaryDownTime) < simultaneousTwoFingerThresholdMs &&
+                                !primaryMovedBeforeSecond
                         }
                     }
                     passthroughSecondaryPointers[secId] = PassthroughSecondaryPointer(
@@ -1575,9 +1727,14 @@ class QWERTYKeyboardView @JvmOverloads constructor(
                     if (passthroughSecondaryPointers.size == 1 &&
                         !isCurrentHoldSwipeHoldExecuted &&
                         !isHoldThenHoldExecuted &&
+                        !isTwoFingerLongPressExecuted &&
                         !isHoldTwoFingerSwipeExecuted
                     ) {
-                        postDelayed(holdThenHoldRunnable, holdSwipeHoldTimeoutMs)
+                        if (isSimultaneousTwoFinger) {
+                            postDelayed(twoFingerLongPressRunnable, twoFingerLongPressTimeoutMs)
+                        } else {
+                            postDelayed(holdThenHoldRunnable, holdSwipeHoldTimeoutMs)
+                        }
                     }
                 }
                 return true
@@ -1605,6 +1762,7 @@ class QWERTYKeyboardView @JvmOverloads constructor(
                         }
                         if (abs(sDx) > holdSwipeThresholdPx || abs(sDy) > holdSwipeThresholdPx || anchorMoved) {
                             cancelHoldThenHold()
+                            cancelTwoFingerLongPress()
                         }
                         val dir = if (abs(sDx) > abs(sDy)) {
                             if (sDx < -holdSwipeThresholdPx) 1 else if (sDx > holdSwipeThresholdPx) 2 else 0
@@ -1612,7 +1770,7 @@ class QWERTYKeyboardView @JvmOverloads constructor(
                             if (sDy < -holdSwipeThresholdPx) 3 else if (sDy > holdSwipeThresholdPx) 4 else 0
                         }
                         if (dir != 0 && !anchorMoved) {
-                            if (!isCurrentHoldSwipeHoldExecuted && !isHoldThenHoldExecuted && !isHoldTwoFingerSwipeExecuted) {
+                            if (!isCurrentHoldSwipeHoldExecuted && !isHoldThenHoldExecuted && !isTwoFingerLongPressExecuted && !isHoldTwoFingerSwipeExecuted) {
                                 if (pendingHoldSwipeHoldDir != dir) {
                                     pendingHoldSwipeHoldDir = dir
                                     holdSwipeHoldAnchorX = sec.lastX
@@ -1634,6 +1792,7 @@ class QWERTYKeyboardView @JvmOverloads constructor(
                     } else {
                         cancelHoldAndSwipeHold()
                         cancelHoldThenHold()
+                        cancelTwoFingerLongPress()
                     }
                     return true
                 }
@@ -1646,6 +1805,7 @@ class QWERTYKeyboardView @JvmOverloads constructor(
             MotionEvent.ACTION_POINTER_UP -> {
                 cancelHoldAndSwipeHold()
                 cancelHoldThenHold()
+                cancelTwoFingerLongPress()
                 val liftedId = event.getPointerId(event.actionIndex)
                 val liftedSec = passthroughSecondaryPointers.remove(liftedId)
                 if (liftedSec != null) {
@@ -1657,6 +1817,7 @@ class QWERTYKeyboardView @JvmOverloads constructor(
                     if (!isExploringUpperArea &&
                         !isCurrentHoldSwipeHoldExecuted &&
                         !isHoldThenHoldExecuted &&
+                        !isTwoFingerLongPressExecuted &&
                         !isHoldTwoFingerSwipeExecuted &&
                         !isFourFingerSwipeExecuted
                     ) {
@@ -1685,6 +1846,7 @@ class QWERTYKeyboardView @JvmOverloads constructor(
                     if (passthroughSecondaryPointers.isEmpty()) {
                         isCurrentHoldSwipeHoldExecuted = false
                         isHoldThenHoldExecuted = false
+                        isTwoFingerLongPressExecuted = false
                         isHoldTwoFingerSwipeExecuted = false
                         isFourFingerSwipeExecuted = false
                         maxSecondaryCountInBatch = 0
@@ -1729,6 +1891,7 @@ class QWERTYKeyboardView @JvmOverloads constructor(
             MotionEvent.ACTION_UP -> {
                 cancelHoldAndSwipeHold()
                 cancelHoldThenHold()
+                cancelTwoFingerLongPress()
                 if (passthroughSecondaryPointers.isNotEmpty() && hadAnchorBeforeSecondaryUp) {
                     val liftedId = event.getPointerId(0)
                     val liftedSec = passthroughSecondaryPointers[liftedId] ?: passthroughSecondaryPointers.values.first()
@@ -1738,7 +1901,7 @@ class QWERTYKeyboardView @JvmOverloads constructor(
                     val dx = liftedSec.lastX - liftedSec.startX
                     val dy = liftedSec.lastY - liftedSec.startY
                     val savedView = savedAnchorViewForSecondary
-                    val alreadyExecuted = isCurrentHoldSwipeHoldExecuted || isHoldThenHoldExecuted || isHoldTwoFingerSwipeExecuted || isFourFingerSwipeExecuted
+                    val alreadyExecuted = isCurrentHoldSwipeHoldExecuted || isHoldThenHoldExecuted || isTwoFingerLongPressExecuted || isHoldTwoFingerSwipeExecuted || isFourFingerSwipeExecuted
                     val batchCount = maxSecondaryCountInBatch
                     val wasExploringUpper = isExploringUpperArea
                     resetPassthroughExploreState()

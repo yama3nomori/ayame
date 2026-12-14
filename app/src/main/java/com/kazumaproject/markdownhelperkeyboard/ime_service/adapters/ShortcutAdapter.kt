@@ -102,13 +102,27 @@ class ShortcutAdapter : ListAdapter<ShortcutType, ShortcutAdapter.ViewHolder>(Di
         holder.imageView.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         Timber.d("ShortcutAdapter: Binding item ${item.name}, description: ${item.description}, contentDescription set to: ${holder.imageView.contentDescription}")
 
-        // 以前のアクセシビリティアクションをクリアして、リサイクル時の影響を防ぐ
-        androidx.core.view.ViewCompat.setAccessibilityDelegate(holder.itemView, null)
+        // リサイクル時の影響を防ぐため、アイテム種別ごとにアクセシビリティデリゲートを再設定する
+        holder.itemView.isLongClickable =
+            (item == ShortcutType.PASTE ||
+                item == ShortcutType.LAYOUT_SWITCH ||
+                item == ShortcutType.TEMPLATE)
 
-        if (item == ShortcutType.PASTE) {
-            androidx.core.view.ViewCompat.addAccessibilityAction(holder.itemView, "クリップボード履歴") { _, _ ->
-                onItemLongClicked?.invoke(item)
-                true
+        when (item) {
+            ShortcutType.PASTE -> {
+                setLongClickAccessibilityDelegate(holder.itemView, item, "クリップボード履歴")
+            }
+
+            ShortcutType.LAYOUT_SWITCH -> {
+                setLongClickAccessibilityDelegate(holder.itemView, item, "キーボード一覧を表示")
+            }
+
+            ShortcutType.TEMPLATE -> {
+                setLongClickAccessibilityDelegate(holder.itemView, item, "定型文を追加")
+            }
+
+            else -> {
+                androidx.core.view.ViewCompat.setAccessibilityDelegate(holder.itemView, null)
             }
         }
 
@@ -118,6 +132,42 @@ class ShortcutAdapter : ListAdapter<ShortcutType, ShortcutAdapter.ViewHolder>(Di
         } ?: run {
             holder.imageView.clearColorFilter()
         }
+    }
+
+    private fun setLongClickAccessibilityDelegate(
+        view: View,
+        item: ShortcutType,
+        actionLabel: String
+    ) {
+        androidx.core.view.ViewCompat.setAccessibilityDelegate(
+            view,
+            object : androidx.core.view.AccessibilityDelegateCompat() {
+                override fun onInitializeAccessibilityNodeInfo(
+                    host: View,
+                    info: androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+                ) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.addAction(
+                        androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat(
+                            androidx.core.view.accessibility.AccessibilityNodeInfoCompat.ACTION_LONG_CLICK,
+                            actionLabel
+                        )
+                    )
+                }
+
+                override fun performAccessibilityAction(
+                    host: View,
+                    action: Int,
+                    args: android.os.Bundle?
+                ): Boolean {
+                    if (action == androidx.core.view.accessibility.AccessibilityNodeInfoCompat.ACTION_LONG_CLICK) {
+                        onItemLongClicked?.invoke(item)
+                        return true
+                    }
+                    return super.performAccessibilityAction(host, action, args)
+                }
+            }
+        )
     }
 
     // ★追加: 外部から色を設定するメソッド

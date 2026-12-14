@@ -2,10 +2,12 @@ package com.kazumaproject.markdownhelperkeyboard.setting_activity
 
 import android.content.Intent
 import android.os.Bundle
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.navigation.NavOptions
 import androidx.navigation.findNavController
 import androidx.navigation.ui.AppBarConfiguration
 import androidx.navigation.ui.navigateUp
@@ -18,6 +20,7 @@ import com.google.android.material.color.DynamicColorsOptions
 import com.kazumaproject.markdownhelperkeyboard.R
 import com.kazumaproject.markdownhelperkeyboard.databinding.ActivityMainBinding
 import com.kazumaproject.markdownhelperkeyboard.setting_activity.ui.setting.BrailleGestureListFragment
+import com.kazumaproject.markdownhelperkeyboard.user_template.ui.UserTemplateFragment
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -28,6 +31,12 @@ class MainActivity : AppCompatActivity() {
     lateinit var appPreference: AppPreference
     private lateinit var binding: ActivityMainBinding
     private lateinit var appBarConfiguration: AppBarConfiguration
+    private var shouldCloseActivityOnBack: Boolean = false
+    private val closeActivityBackCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            finish()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -66,23 +75,40 @@ class MainActivity : AppCompatActivity() {
         )
         setupActionBarWithNavController(navController, appBarConfiguration)
         navView.setupWithNavController(navController)
+        onBackPressedDispatcher.addCallback(this, closeActivityBackCallback)
+        navController.addOnDestinationChangedListener { _, destination, arguments ->
+            val closeForGestureList =
+                destination.id == R.id.brailleGestureListFragment &&
+                    arguments?.getBoolean(BrailleGestureListFragment.ARG_CLOSE_ON_BACK, false) == true
+            val closeForTemplateAdd =
+                destination.id == R.id.userTemplateFragment &&
+                    arguments?.getBoolean(UserTemplateFragment.ARG_CLOSE_ON_BACK, false) == true
+            shouldCloseActivityOnBack = closeForGestureList || closeForTemplateAdd
+            closeActivityBackCallback.isEnabled = shouldCloseActivityOnBack
+        }
 
         handleIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
+        setIntent(intent)
         handleIntent(intent)
     }
 
     override fun onSupportNavigateUp(): Boolean {
         val navController = findNavController(R.id.nav_host_fragment_activity_main)
-        val isCloseOnBack =
-            navController.currentDestination?.id == R.id.brailleGestureListFragment &&
+        val isCloseOnBack = shouldCloseActivityOnBack ||
+            (navController.currentDestination?.id == R.id.brailleGestureListFragment &&
                 navController.currentBackStackEntry?.arguments?.getBoolean(
                     BrailleGestureListFragment.ARG_CLOSE_ON_BACK,
                     false
-                ) == true
+                ) == true) ||
+                (navController.currentDestination?.id == R.id.userTemplateFragment &&
+                    navController.currentBackStackEntry?.arguments?.getBoolean(
+                        UserTemplateFragment.ARG_CLOSE_ON_BACK,
+                        false
+                    ) == true)
         if (isCloseOnBack) {
             finish()
             return true
@@ -129,6 +155,17 @@ class MainActivity : AppCompatActivity() {
                     }
                     navController.popBackStack(R.id.navigation_setting, false)
                     navController.navigate(R.id.brailleGestureListFragment, args)
+                }
+
+                "user_template_add_request" -> {
+                    val args = Bundle().apply {
+                        putBoolean(UserTemplateFragment.ARG_OPEN_ADD_FORM, true)
+                        putBoolean(UserTemplateFragment.ARG_CLOSE_ON_BACK, true)
+                    }
+                    val navOptions = NavOptions.Builder()
+                        .setPopUpTo(navController.graph.id, true)
+                        .build()
+                    navController.navigate(R.id.userTemplateFragment, args, navOptions)
                 }
             }
         }

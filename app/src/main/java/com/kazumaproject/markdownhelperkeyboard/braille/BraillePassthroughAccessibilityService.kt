@@ -31,6 +31,12 @@ class BraillePassthroughAccessibilityService : AccessibilityService() {
         private var currentOwner: String? = null
 
         @Volatile
+        private var suspendedPassthroughRegion: Region? = null
+
+        @Volatile
+        private var suspendedOwner: String? = null
+
+        @Volatile
         var onConnectionChanged: ((Boolean) -> Unit)? = null
 
         private val mainHandler = Handler(Looper.getMainLooper())
@@ -47,6 +53,8 @@ class BraillePassthroughAccessibilityService : AccessibilityService() {
          * 空の Region() を渡すとパススルーを解除し、画面全体でTalkBackジェスチャーが通常動作する。
          */
         fun updatePassthroughRegion(region: Region, owner: String = OWNER_BRAILLE) {
+            suspendedPassthroughRegion = null
+            suspendedOwner = null
             currentOwner = if (region.isEmpty) null else owner
             currentPassthroughRegion = Region(region)
             instance?.applyRegion(currentPassthroughRegion)
@@ -58,12 +66,47 @@ class BraillePassthroughAccessibilityService : AccessibilityService() {
          * owner が null の場合は無条件にクリアする。
          */
         fun clearPassthroughRegion(owner: String? = null) {
+            if (owner == null) {
+                suspendedPassthroughRegion = null
+                suspendedOwner = null
+            } else if (suspendedOwner == owner) {
+                suspendedPassthroughRegion = null
+                suspendedOwner = null
+            }
             if (owner != null && currentOwner != null && currentOwner != owner) {
                 return
             }
             currentOwner = null
             currentPassthroughRegion = Region()
             instance?.applyRegion(Region())
+        }
+
+        /**
+         * ポップアップ表示中など一時的にパススルー領域を退避・解除する。
+         */
+        fun suspendPassthroughRegion() {
+            if (!currentPassthroughRegion.isEmpty) {
+                suspendedPassthroughRegion = Region(currentPassthroughRegion)
+                suspendedOwner = currentOwner
+                currentOwner = null
+                currentPassthroughRegion = Region()
+                instance?.applyRegion(Region())
+            }
+        }
+
+        /**
+         * 一時退避したパススルー領域を復元する（別キーボードへの切替等が発生していない場合のみ）。
+         */
+        fun resumePassthroughRegion() {
+            val region = suspendedPassthroughRegion
+            val owner = suspendedOwner
+            suspendedPassthroughRegion = null
+            suspendedOwner = null
+            if (region != null && !region.isEmpty && currentOwner == null && currentPassthroughRegion.isEmpty) {
+                currentOwner = owner
+                currentPassthroughRegion = Region(region)
+                instance?.applyRegion(currentPassthroughRegion)
+            }
         }
     }
 
