@@ -8,8 +8,8 @@
     <string-array name="braille_key_order_entries">
         <item>右手 タイプライター（1 2 3 ハンスペース）</item>
         <item>左手 タイプライター（ハンスペース 3 2 1）</item>
-        <item>右手 かなタイプ（3 2 1 ハンスペース）</item>
-        <item>左手 かなタイプ（ハンスペース 1 2 3）</item>
+        <item>右手 カニタイプ（3 2 1 ハンスペース）</item>
+        <item>左手 カニタイプ（ハンスペース 1 2 3）</item>
     </string-array>
 
     <string-array name="braille_key_order_values">

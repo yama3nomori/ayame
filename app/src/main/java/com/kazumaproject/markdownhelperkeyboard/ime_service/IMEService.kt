@@ -10051,6 +10051,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         mainView: MainLayoutBinding,
         isSymbol: Boolean = keyboardSymbolViewState.value
     ): Boolean {
+        if (!com.kazumaproject.markdownhelperkeyboard.BuildConfig.DEBUG) return false
         val isFullscreenPref = androidx.preference.PreferenceManager
             .getDefaultSharedPreferences(this)
             .getBoolean("braille_fullscreen_preference", false)
