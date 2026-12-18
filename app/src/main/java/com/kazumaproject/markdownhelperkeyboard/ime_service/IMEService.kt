@@ -2975,9 +2975,11 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         super.onUpdateSelection(
             oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd
         )
-        // Skip if composing text is active (except pending cursor move announcement e.g. volume key)
+        // クリップボード取得等の重い処理より先にカーソル移動読み上げを最優先で実行する
+        handleCursorMoveAnnouncement(oldSelStart, oldSelEnd, newSelStart, newSelEnd)
+
+        // Skip if composing text is active
         if (candidatesStart != -1 || candidatesEnd != -1) {
-            handleCursorMoveAnnouncement(oldSelStart, oldSelEnd, newSelStart, newSelEnd)
             return
         }
 
@@ -3062,13 +3064,11 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                 endBatchEdit()
             }
         }
-
-        handleCursorMoveAnnouncement(oldSelStart, oldSelEnd, newSelStart, newSelEnd)
     }
 
     private fun recordPendingCursorMove() {
         val now = android.os.SystemClock.uptimeMillis()
-        if (now - lastVolumeKeyCursorMoveTime >= 500L) {
+        if (now - lastVolumeKeyCursorMoveTime >= 800L) {
             pendingCursorMoveCount.set(1)
         } else {
             pendingCursorMoveCount.incrementAndGet()
@@ -3083,7 +3083,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         newSelEnd: Int
     ) {
         val now = android.os.SystemClock.uptimeMillis()
-        if (now - lastVolumeKeyCursorMoveTime >= 500L) {
+        if (now - lastVolumeKeyCursorMoveTime >= 800L) {
             pendingCursorMoveCount.set(0)
             return
         }
@@ -3095,7 +3095,8 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
             return
         }
 
-        pendingCursorMoveCount.updateAndGet { if (it > 0) it - 1 else 0 }
+        val movedDelta = kotlin.math.abs(newSelStart - oldSelStart).coerceAtLeast(1)
+        pendingCursorMoveCount.updateAndGet { (it - movedDelta).coerceAtLeast(0) }
 
         val isCursorAnnounceEnabled = (volumeKeyCursorMoveAnnouncePreference == true) || isTalkBackActive()
         if (!isCursorAnnounceEnabled) {
@@ -3131,14 +3132,11 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
     }
 
     private var cursorAnnounceHandler: android.os.Handler? = null
-    private var cursorInterruptRunnable: Runnable? = null
     private var cursorAnnounceRunnable: Runnable? = null
 
     private fun cancelPendingCursorAnnouncement() {
         val handler = cursorAnnounceHandler
-        cursorInterruptRunnable?.let { handler?.removeCallbacks(it) }
         cursorAnnounceRunnable?.let { handler?.removeCallbacks(it) }
-        cursorInterruptRunnable = null
         cursorAnnounceRunnable = null
     }
 
@@ -3168,23 +3166,17 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         }
         val handler = targetView?.handler ?: android.os.Handler(android.os.Looper.getMainLooper())
 
-        // 以前の未実行のカーソル読み上げ・割り込みをキャンセル（デバウンス）
+        // 以前の未実行のカーソル読み上げ予約をキャンセル（超高速重複のみデバウンス）
         cancelPendingCursorAnnouncement()
         cursorAnnounceHandler = handler
 
-        // LiveRegion の 100ms スロットリングや interrupt() 直後の自己キャンセルを避けるため、
-        // エディタの選択変更イベント直後に割り込みを入れ、40ms 後に TYPE_ANNOUNCEMENT を直接送信する
-        val interruptDelay = 25L
-        val announceDelay = 65L
+        // 素早い操作（連打・スワイプ・長押し64ms間隔）でも読み上げがキャンセルされたり
+        // am.interrupt() の連打で発話開始前に打ち消されたりしないよう、
+        // 割り込みを行わず最小遅延（15ms）で TYPE_ANNOUNCEMENT を直接送信する
+        val announceDelay = 15L
 
-        val interruptRunnable = Runnable {
-            try {
-                am.interrupt()
-            } catch (e: Exception) {
-                Timber.e(e, "Failed to interrupt TalkBack for cursor move")
-            }
-        }
         val runnable = Runnable {
+            cursorAnnounceRunnable = null
             try {
                 val event = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_ANNOUNCEMENT)
                 event.text.add(text)
@@ -3202,9 +3194,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
             }
         }
 
-        cursorInterruptRunnable = interruptRunnable
         cursorAnnounceRunnable = runnable
-        handler.postDelayed(interruptRunnable, interruptDelay)
         handler.postDelayed(runnable, announceDelay)
     }
 
@@ -13228,10 +13218,25 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
     }
 
 
+    private var cachedTalkBackActive = false
+    private var lastTalkBackCheckTime = 0L
+
     private fun isTalkBackActive(): Boolean {
         val am = getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager ?: return false
-        if (!am.isEnabled) return false
-        if (am.isTouchExplorationEnabled) return true
+        if (!am.isEnabled) {
+            cachedTalkBackActive = false
+            return false
+        }
+        if (am.isTouchExplorationEnabled) {
+            cachedTalkBackActive = true
+            return true
+        }
+
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastTalkBackCheckTime < 1000L) {
+            return cachedTalkBackActive
+        }
+        lastTalkBackCheckTime = now
 
         try {
             val enabledServices = android.provider.Settings.Secure.getString(
@@ -13242,6 +13247,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                 if (enabledServices.contains("talkback", ignoreCase = true) ||
                     enabledServices.contains("screenreader", ignoreCase = true) ||
                     enabledServices.contains("marvin", ignoreCase = true)) {
+                    cachedTalkBackActive = true
                     return true
                 }
             }
@@ -13250,7 +13256,8 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         }
 
         val serviceList = am.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_SPOKEN)
-        return serviceList != null && serviceList.isNotEmpty()
+        cachedTalkBackActive = serviceList != null && serviceList.isNotEmpty()
+        return cachedTalkBackActive
     }
 
     private fun initializeMediaSession() {
