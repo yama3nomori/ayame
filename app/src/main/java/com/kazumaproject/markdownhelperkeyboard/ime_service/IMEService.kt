@@ -2124,6 +2124,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
     override fun onFinishInput() {
         super.onFinishInput()
         Timber.d("onFinishInput")
+        cancelPendingKeyboardShowAnnouncement()
         mediaSession?.isActive = false
     }
 
@@ -6970,7 +6971,11 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
     /**
      * 指定されたキーボードを表示するための統一された関数
      */
-    private fun showKeyboard(type: KeyboardType, respectNumericInputMode: Boolean = false) {
+    private fun showKeyboard(
+        type: KeyboardType,
+        respectNumericInputMode: Boolean = false,
+        shouldAnnounce: Boolean = true
+    ) {
         hideAllKeyboards()
         Timber.d("showKeyboard called: $type (respectNumericInputMode=$respectNumericInputMode, qwertyMode=${qwertyMode.value}, inputType=$currentInputType)")
         mainLayoutBinding?.apply {
@@ -7208,13 +7213,12 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                     isQwertyCapsLock = qwertyView.isCapsLockOn
                 )
             }
-            if (announcement.isNotEmpty()) {
-                if (isIMEWindowShown) {
+            if (shouldAnnounce && announcement.isNotEmpty()) {
+                if (isIMEWindowShown || isInputViewShown) {
                     pendingKeyboardShowAnnouncement = null
                     scheduleKeyboardShowAnnouncement(announcement, delayMs = 150)
                 } else {
                     pendingKeyboardShowAnnouncement = announcement
-                    scheduleKeyboardShowAnnouncement(announcement, delayMs = 350)
                 }
             }
         }
@@ -9041,16 +9045,16 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         }
     }
 
-    private fun resetKeyboard() {
-        Timber.d("resetKeyboard called for showKeyboard")
+    private fun resetKeyboard(shouldAnnounce: Boolean = true) {
+        Timber.d("resetKeyboard called for showKeyboard (shouldAnnounce=$shouldAnnounce)")
         if (keyboardOrder.isEmpty()) return
         if (enableShowLastShownKeyboardInRestart == true) {
             val savedPos = (lastSavedKeyboardPosition ?: 0).coerceIn(0, keyboardOrder.lastIndex)
             currentKeyboardOrder = savedPos
-            showKeyboard(keyboardOrder[savedPos], respectNumericInputMode = true)
+            showKeyboard(keyboardOrder[savedPos], respectNumericInputMode = true, shouldAnnounce = shouldAnnounce)
         } else {
             currentKeyboardOrder = 0
-            showKeyboard(keyboardOrder[0], respectNumericInputMode = true)
+            showKeyboard(keyboardOrder[0], respectNumericInputMode = true, shouldAnnounce = shouldAnnounce)
         }
         if (isIMEWindowShown) {
             mainLayoutBinding?.let { setKeyboardSizeSwitchKeyboard(it) }
@@ -13186,7 +13190,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         onKeyboardSwitchLongPressUp = false
         suggestionAdapter?.updateHighlightPosition(RecyclerView.NO_POSITION)
         isFirstClickHasStringTail = false
-        resetKeyboard()
+        resetKeyboard(shouldAnnounce = false)
         lastCandidate = ""
         _keyboardSymbolViewState.update { false }
         learnMultiple.stop()
@@ -17036,6 +17040,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
 
     private fun scheduleKeyboardShowAnnouncement(text: String, delayMs: Long) {
         if (text.isEmpty() || isSuggestionConfirming) return
+        if (!isIMEWindowShown && !isInputViewShown) return
         val am = getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager ?: return
         if (!am.isEnabled) return
 
@@ -17063,25 +17068,24 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
             keyboardShowAnnounceRunnable = null
             pendingKeyboardShowAnnouncement = null
             try {
-                if (isSuggestionConfirming) return@Runnable
+                if (isSuggestionConfirming || (!isIMEWindowShown && !isInputViewShown)) return@Runnable
                 if (announcementView != null && announcementView.isAttachedToWindow && announcementView.isShown) {
                     announcementView.text = ""
                     announcementView.post {
-                        if (announcementView.isAttachedToWindow && announcementView.isShown) {
+                        if ((isIMEWindowShown || isInputViewShown) &&
+                            announcementView.isAttachedToWindow &&
+                            announcementView.isShown
+                        ) {
                             announcementView.text = text
                         }
                     }
-                } else {
+                } else if (targetView != null && targetView.isAttachedToWindow && targetView.isShown) {
                     val event = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_ANNOUNCEMENT)
                     event.text.add(text)
                     event.packageName = packageName
                     event.className = javaClass.name
                     event.isEnabled = true
-                    if (targetView != null && targetView.isAttachedToWindow && targetView.isShown) {
-                        targetView.sendAccessibilityEventUnchecked(event)
-                    } else {
-                        am.sendAccessibilityEvent(event)
-                    }
+                    targetView.sendAccessibilityEventUnchecked(event)
                 }
             } catch (e: Exception) {
                 Timber.e(e, "Failed to announce keyboard show mode")
