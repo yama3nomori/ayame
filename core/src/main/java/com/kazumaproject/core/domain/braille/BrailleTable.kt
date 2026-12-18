@@ -22,6 +22,7 @@ object BrailleTable {
     const val CODE_YOU_HANDAKUTEN = DOT_4 or DOT_6          // 40: ④⑥
     const val CODE_SPECIAL_YOUON = DOT_2 or DOT_6           // 34: ②⑥ (特殊音符・合拗音符)
     const val CODE_SPECIAL_YOU_DAKUTEN = DOT_2 or DOT_5 or DOT_6 // 50: ②⑤⑥ (特殊濁音符・合拗濁音符)
+    const val CODE_YOU_SPECIAL_DAKUTEN = DOT_4 or DOT_5 or DOT_6 // 56: ④⑤⑥ (特殊拗濁音符: でゅ・ゔゃ・ゔゅ・ゔょ)
     const val CODE_NUMBER_PREFIX = DOT_3 or DOT_4 or DOT_5 or DOT_6 // 60: ③④⑤⑥
     const val CODE_FOREIGN_PREFIX = DOT_5 or DOT_6          // 48: ⑤⑥
 
@@ -100,7 +101,6 @@ object BrailleTable {
         DOT_2 or DOT_3 to "；",                                    // セミコロン (②③)
         DOT_3 or DOT_6 to "－",                                    // ハイフン・マイナス (③⑥)
         DOT_2 or DOT_3 or DOT_5 or DOT_6 to "＝",                  // イコール (②③⑤⑥)
-        DOT_4 or DOT_5 or DOT_6 to "＿",                           // アンダースコア (④⑤⑥)
 
         // 記号（⑦⑧独自拡張: 1打目同時押し=⑦, 2打目同時押し=⑧）
         // 括弧類は「開き=⑦、閉じ=⑧」で統一
@@ -108,6 +108,7 @@ object BrailleTable {
         DOT_2 or DOT_5 or DOT_6 or DOT_8 to "。",                  // 句点 (②⑤⑥⑧)
         DOT_2 or DOT_6 or DOT_8 to "？",                           // 疑問符 (②⑥⑧)
         DOT_5 or DOT_8 to "・",                                    // 中点 (⑤⑧: 濁点⑤との競合回避)
+        DOT_4 or DOT_5 or DOT_6 or DOT_8 to "＿",                  // アンダースコア (④⑤⑥⑧: 特殊拗濁音符④⑤⑥との競合回避)
         DOT_3 or DOT_6 or DOT_7 to "「",                           // 始めかぎ括弧 (③⑥⑦)
         DOT_3 or DOT_6 or DOT_8 to "」",                           // 終わりかぎ括弧 (③⑥⑧)
         DOT_2 or DOT_3 or DOT_6 or DOT_7 to "『",                  // 始め二重かぎ括弧 (②③⑥⑦)
@@ -163,12 +164,14 @@ object BrailleTable {
         "ら" to "りゃ", "り" to "りゃ", "る" to "りゅ", "れ" to "りぇ", "ろ" to "りょ"
     )
 
-    // 拗濁音合成マップ (基本文字 -> 拗濁音・開拗濁音系特殊音)
+    // 拗濁音合成マップ (基本文字 -> 拗濁音・開拗濁音系特殊音・小書き文字)
     private val YOU_DAKUTEN_MAP: Map<String, String> = mapOf(
+        "あ" to "ぁ", "い" to "ぃ", "う" to "ぅ", "え" to "ぇ", "お" to "ぉ",
         "か" to "ぎゃ", "き" to "ぎゃ", "く" to "ぎゅ", "け" to "ぎぇ", "こ" to "ぎょ",
         "さ" to "じゃ", "し" to "ずぃ", "す" to "じゅ", "せ" to "じぇ", "そ" to "じょ",
         "た" to "ぢゃ", "ち" to "でぃ", "つ" to "ぢゅ", "て" to "ぢぇ", "と" to "ぢょ",
-        "は" to "びゃ", "ひ" to "びゃ", "ふ" to "びゅ", "へ" to "びぇ", "ほ" to "びょ"
+        "は" to "びゃ", "ひ" to "びゃ", "ふ" to "びゅ", "へ" to "びぇ", "ほ" to "びょ",
+        "や" to "ゃ", "ゆ" to "ゅ", "よ" to "ょ"
     )
 
     // 拗半濁音合成マップ (基本文字 -> 拗半濁音・特殊音: てゅ・ふゃ・ふゅ・ふょ)
@@ -193,11 +196,21 @@ object BrailleTable {
         "は" to "ゔぁ", "ひ" to "ゔぃ", "へ" to "ゔぇ", "ほ" to "ゔぉ"
     )
 
+    // 特殊拗濁音合成マップ（前置符 ④⑤⑥ + 基本仮名）
+    val YOU_SPECIAL_DAKUTEN_MAP: Map<String, String> = mapOf(
+        "つ" to "でゅ",
+        "や" to "ゔゃ", "ゆ" to "ゔゅ", "よ" to "ゔょ"
+    )
+
     // 情報処理用点字（日本の6点コンピュータ点字）英語モード2マス記号の前置符コード
     const val CODE_EN_DOT5_PREFIX = DOT_5                   // 16: ⑤ (: ? ` _ ~)
     const val CODE_EN_EQUALS_PREFIX = DOT_2 or DOT_5        // 18: ②⑤ (= の1マス目)
     const val CODE_EN_LESS_PREFIX = DOT_3 or DOT_5          // 20: ③⑤ (< の1マス目)
     const val CODE_EN_GREATER_PREFIX = DOT_2 or DOT_6       // 34: ②⑥ (> の1マス目)
+    const val CODE_EN_CAPS = DOT_6                          // 32: ⑥ (キャプス: 次の1文字大文字 / 連続 ⑥→⑥ でキャプスロックオン)
+    const val CODE_EN_CAPS_LOCK_ON = DOT_6 or DOT_8         // 160: ⑥⑧ (キャプスロックオン)
+    const val CODE_EN_CAPS_LOCK_OFF = DOT_5 or DOT_6        // 48: ⑤⑥ (キャプスロックオフ)
+    const val CODE_EN_JAPANESE_MODE = DOT_4 or DOT_5 or DOT_6 // 56: ④⑤⑥ (日本語モードへ切替)
 
     // 英語アルファベット・記号テーブル（日本の6点コンピュータ点字＝情報処理用点字準拠）
     val ENGLISH_MAP: Map<Int, String> = mapOf(
@@ -268,7 +281,7 @@ object BrailleTable {
     const val CODE_NUM_EQUALS_PREFIX = DOT_2 or DOT_5       // 18: ②⑤ (= ≠ ≒ ≡ → ← ⇄)
     const val CODE_NUM_DOT4_PREFIX = DOT_4                  // 8:  ④ (< > ≦ ≧ ∠ △ ⊥ ∥ ∽ ∴ ∵)
     const val CODE_NUM_UNIT_PREFIX = DOT_5 or DOT_6         // 48: ⑤⑥ (% ‰ ° ℃ ′ ″ # $ ¥)
-    const val CODE_NUM_GREEK_PREFIX = DOT_4 or DOT_6        // 40: ④⑥ (ギリシャ文字符: α β γ Δ θ λ μ π σ Ω)
+    const val CODE_NUM_GREEK_PREFIX = DOT_4 or DOT_6        // 40: ④⑥ (ギリシャ文字符: 全24文字 α〜Ω)
 
     // 数字テーブル（日本の算数・数学・理科の点字記号準拠）
     val NUMBER_MAP: Map<Int, String> = mapOf(
@@ -352,17 +365,31 @@ object BrailleTable {
         DOT_1 or DOT_2 or DOT_4 or DOT_6 to "¥"                    // 円記号 (⑤⑥ → ①②④⑥)
     )
 
-    // 数学・理科 2マス記号マップ（前置符 ④⑥ = ギリシャ文字符 + 2マス目）
+    // 数学・理科 2マス記号マップ（前置符 ④⑥ = ギリシャ文字符 + 2マス目: 全24文字・国際ギリシャ点字準拠）
     val NUMBER_GREEK_MAP: Map<Int, String> = mapOf(
         DOT_1 to "α",                                              // アルファ (④⑥ → ①)
         DOT_1 or DOT_2 to "β",                                     // ベータ (④⑥ → ①②)
         DOT_1 or DOT_2 or DOT_4 or DOT_5 to "γ",                   // ガンマ (④⑥ → ①②④⑤)
         DOT_1 or DOT_4 or DOT_5 to "Δ",                            // デルタ (④⑥ → ①④⑤)
+        DOT_1 or DOT_5 to "ε",                                     // イプシロン (④⑥ → ①⑤)
+        DOT_1 or DOT_3 or DOT_5 or DOT_6 to "ζ",                   // ゼータ (④⑥ → ①③⑤⑥)
+        DOT_1 or DOT_5 or DOT_6 to "η",                            // イータ (④⑥ → ①⑤⑥)
         DOT_1 or DOT_4 or DOT_5 or DOT_6 to "θ",                   // シータ (④⑥ → ①④⑤⑥)
+        DOT_2 or DOT_4 to "ι",                                     // イオタ (④⑥ → ②④)
+        DOT_1 or DOT_3 to "κ",                                     // カッパ (④⑥ → ①③)
         DOT_1 or DOT_2 or DOT_3 to "λ",                            // ラムダ (④⑥ → ①②③)
         DOT_1 or DOT_3 or DOT_4 to "μ",                            // マイクロ・ミュー (④⑥ → ①③④)
+        DOT_1 or DOT_3 or DOT_4 or DOT_5 to "ν",                   // ニュー (④⑥ → ①③④⑤)
+        DOT_1 or DOT_3 or DOT_4 or DOT_6 to "ξ",                   // クサイ (④⑥ → ①③④⑥)
+        DOT_1 or DOT_3 or DOT_5 to "ο",                            // オミクロン (④⑥ → ①③⑤)
         DOT_1 or DOT_2 or DOT_3 or DOT_4 to "π",                   // パイ (④⑥ → ①②③④)
+        DOT_1 or DOT_2 or DOT_3 or DOT_5 to "ρ",                   // ロー (④⑥ → ①②③⑤)
         DOT_2 or DOT_3 or DOT_4 to "σ",                            // シグマ (④⑥ → ②③④)
+        DOT_2 or DOT_3 or DOT_4 or DOT_5 to "τ",                   // タウ (④⑥ → ②③④⑤)
+        DOT_1 or DOT_3 or DOT_6 to "υ",                            // ウプシロン (④⑥ → ①③⑥)
+        DOT_1 or DOT_2 or DOT_4 to "φ",                            // ファイ (④⑥ → ①②④)
+        DOT_1 or DOT_2 or DOT_3 or DOT_4 or DOT_6 to "χ",          // カイ (④⑥ → ①②③④⑥)
+        DOT_1 or DOT_3 or DOT_4 or DOT_5 or DOT_6 to "ψ",          // プサイ (④⑥ → ①③④⑤⑥)
         DOT_2 or DOT_4 or DOT_5 or DOT_6 to "Ω"                    // オーム・オメガ (④⑥ → ②④⑤⑥)
     )
 
@@ -405,6 +432,10 @@ object BrailleTable {
             }
             BraillePrefixState.SPECIAL_YOU_DAKUTEN -> {
                 val combined = SPECIAL_YOU_DAKUTEN_MAP[baseChar] ?: baseChar
+                Pair(combined, BraillePrefixState.NONE)
+            }
+            BraillePrefixState.YOU_SPECIAL_DAKUTEN -> {
+                val combined = YOU_SPECIAL_DAKUTEN_MAP[baseChar] ?: baseChar
                 Pair(combined, BraillePrefixState.NONE)
             }
             else -> Pair(baseChar, BraillePrefixState.NONE)

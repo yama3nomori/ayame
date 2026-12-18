@@ -291,6 +291,24 @@ class BrailleInputProcessorTest {
             assertEquals(BraillePrefixState.NONE, processor.currentPrefix)
         }
 
+        // 特殊拗濁音 (前置符 ④⑤⑥ + 基本仮名): でゅ・ゔゃ・ゔゅ・ゔょ
+        for ((baseKana, expected) in BrailleTable.YOU_SPECIAL_DAKUTEN_MAP) {
+            val baseCode = requireNotNull(kanaToCode[baseKana]) { "Missing kana $baseKana" }
+            val p1 = inputCell(processor, BrailleTable.CODE_YOU_SPECIAL_DAKUTEN)
+            assertTrue(p1 is BrailleInputResult.PrefixSet)
+            assertEquals(BraillePrefixState.YOU_SPECIAL_DAKUTEN, (p1 as BrailleInputResult.PrefixSet).prefix)
+            val p2 = inputCell(processor, baseCode)
+            assertEquals(expected, (p2 as BrailleInputResult.Character).text)
+            assertEquals(BraillePrefixState.NONE, processor.currentPrefix)
+        }
+
+        // アンダースコア「＿」: ④⑤⑥⑧ (前置符 ④⑤⑥ と競合しないこと)
+        val underscore = inputCell(
+            processor,
+            BrailleDot.DOT_4 or BrailleDot.DOT_5 or BrailleDot.DOT_6 or BrailleDot.DOT_8
+        )
+        assertEquals("＿", (underscore as BrailleInputResult.Character).text)
+
         // 拗音・拗濁音・拗半濁音系の特殊音 (いぇ・すぃ・てぃ・ずぃ・でぃ・てゅ・ふゃ・ふゅ・ふょ)
         val otherSpecialCases = listOf(
             Triple(BrailleTable.CODE_YOUON, "え", "いぇ"),
@@ -298,6 +316,15 @@ class BrailleInputProcessorTest {
             Triple(BrailleTable.CODE_YOUON, "ち", "てぃ"),
             Triple(BrailleTable.CODE_YOU_DAKUTEN, "し", "ずぃ"),
             Triple(BrailleTable.CODE_YOU_DAKUTEN, "ち", "でぃ"),
+            Triple(BrailleTable.CODE_YOU_DAKUTEN, "つ", "ぢゅ"),
+            Triple(BrailleTable.CODE_YOU_DAKUTEN, "あ", "ぁ"),
+            Triple(BrailleTable.CODE_YOU_DAKUTEN, "い", "ぃ"),
+            Triple(BrailleTable.CODE_YOU_DAKUTEN, "う", "ぅ"),
+            Triple(BrailleTable.CODE_YOU_DAKUTEN, "え", "ぇ"),
+            Triple(BrailleTable.CODE_YOU_DAKUTEN, "お", "ぉ"),
+            Triple(BrailleTable.CODE_YOU_DAKUTEN, "や", "ゃ"),
+            Triple(BrailleTable.CODE_YOU_DAKUTEN, "ゆ", "ゅ"),
+            Triple(BrailleTable.CODE_YOU_DAKUTEN, "よ", "ょ"),
             Triple(BrailleTable.CODE_YOU_HANDAKUTEN, "つ", "てゅ"),
             Triple(BrailleTable.CODE_YOU_HANDAKUTEN, "や", "ふゃ"),
             Triple(BrailleTable.CODE_YOU_HANDAKUTEN, "ゆ", "ふゅ"),
@@ -382,6 +409,58 @@ class BrailleInputProcessorTest {
             assertEquals(BraillePrefixState.NONE, processor.currentPrefix)
         }
 
+        // 英語モード: キャプス (⑥), キャプスロックオン (⑥⑥ / ⑥⑧), キャプスロックオフ (⑤⑥)
+        val caps = inputCell(processor, BrailleTable.CODE_EN_CAPS)
+        assertTrue(caps is BrailleInputResult.PrefixSet)
+        assertEquals(BraillePrefixState.ENGLISH_CAPS, (caps as BrailleInputResult.PrefixSet).prefix)
+        assertEquals(1, processor.englishCapsState)
+        assertEquals("A", (inputCell(processor, BrailleDot.DOT_1) as BrailleInputResult.Character).text)
+        assertEquals(0, processor.englishCapsState)
+        assertEquals("b", (inputCell(processor, BrailleDot.DOT_1 or BrailleDot.DOT_2) as BrailleInputResult.Character).text)
+
+        // ⑥ → ⑥ でキャプスロックオン
+        assertEquals(
+            BraillePrefixState.ENGLISH_CAPS,
+            (inputCell(processor, BrailleTable.CODE_EN_CAPS) as BrailleInputResult.PrefixSet).prefix
+        )
+        assertEquals(
+            BraillePrefixState.ENGLISH_CAPS_LOCK_ON,
+            (inputCell(processor, BrailleTable.CODE_EN_CAPS) as BrailleInputResult.PrefixSet).prefix
+        )
+        assertEquals(2, processor.englishCapsState)
+        assertEquals("A", (inputCell(processor, BrailleDot.DOT_1) as BrailleInputResult.Character).text)
+        assertEquals("B", (inputCell(processor, BrailleDot.DOT_1 or BrailleDot.DOT_2) as BrailleInputResult.Character).text)
+
+        // ⑤⑥ でキャプスロックオフ
+        assertEquals(
+            BraillePrefixState.ENGLISH_CAPS_LOCK_OFF,
+            (inputCell(processor, BrailleTable.CODE_EN_CAPS_LOCK_OFF) as BrailleInputResult.PrefixSet).prefix
+        )
+        assertEquals(0, processor.englishCapsState)
+        assertEquals("a", (inputCell(processor, BrailleDot.DOT_1) as BrailleInputResult.Character).text)
+
+        // ⑥⑧ でキャプスロックオン -> ⑤⑥ でオフ
+        assertEquals(
+            BraillePrefixState.ENGLISH_CAPS_LOCK_ON,
+            (inputCell(processor, BrailleTable.CODE_EN_CAPS_LOCK_ON) as BrailleInputResult.PrefixSet).prefix
+        )
+        assertEquals(2, processor.englishCapsState)
+        assertEquals("C", (inputCell(processor, BrailleDot.DOT_1 or BrailleDot.DOT_4) as BrailleInputResult.Character).text)
+        assertEquals(
+            BraillePrefixState.ENGLISH_CAPS_LOCK_OFF,
+            (inputCell(processor, BrailleTable.CODE_EN_CAPS_LOCK_OFF) as BrailleInputResult.PrefixSet).prefix
+        )
+        assertEquals(0, processor.englishCapsState)
+
+        // 英語モード -> 日本語モード切替 (④⑤⑥)
+        val toJa = inputCell(processor, BrailleTable.CODE_EN_JAPANESE_MODE)
+        assertTrue(toJa is BrailleInputResult.PrefixSet)
+        assertEquals(BraillePrefixState.JAPANESE_MODE, (toJa as BrailleInputResult.PrefixSet).prefix)
+        assertEquals(BrailleInputMode.JAPANESE, processor.inputMode)
+        assertEquals(BraillePrefixState.NONE, processor.currentPrefix)
+        val kanaA = inputCell(processor, BrailleDot.DOT_1)
+        assertEquals("あ", (kanaA as BrailleInputResult.Character).text)
+
         // 数字モード（日本の算数・数学・理科の点字記号）
         processor.inputMode = BrailleInputMode.NUMBER
 
@@ -397,6 +476,7 @@ class BrailleInputProcessorTest {
         assertEquals(")", (inputCell(processor, BrailleDot.DOT_3 or BrailleDot.DOT_5 or BrailleDot.DOT_6) as BrailleInputResult.Character).text)
 
         // 2マス記号（全5種の前置符テーブルを網羅検証）
+        assertEquals(24, BrailleTable.NUMBER_GREEK_MAP.size)
         val numberPrefixTables = listOf(
             Triple(BrailleTable.CODE_NUM_DOT5_PREFIX, BraillePrefixState.NUMBER_DOT5, BrailleTable.NUMBER_DOT5_MAP),
             Triple(BrailleTable.CODE_NUM_EQUALS_PREFIX, BraillePrefixState.NUMBER_EQUALS, BrailleTable.NUMBER_EQUALS_MAP),
@@ -426,6 +506,7 @@ class BrailleInputProcessorTest {
             BrailleTable.CODE_YOU_HANDAKUTEN,
             BrailleTable.CODE_SPECIAL_YOUON,
             BrailleTable.CODE_SPECIAL_YOU_DAKUTEN,
+            BrailleTable.CODE_YOU_SPECIAL_DAKUTEN,
             BrailleTable.CODE_NUMBER_PREFIX,
             BrailleTable.CODE_FOREIGN_PREFIX
         )
@@ -434,7 +515,11 @@ class BrailleInputProcessorTest {
             BrailleTable.CODE_EN_DOT5_PREFIX,
             BrailleTable.CODE_EN_EQUALS_PREFIX,
             BrailleTable.CODE_EN_LESS_PREFIX,
-            BrailleTable.CODE_EN_GREATER_PREFIX
+            BrailleTable.CODE_EN_GREATER_PREFIX,
+            BrailleTable.CODE_EN_CAPS,
+            BrailleTable.CODE_EN_CAPS_LOCK_ON,
+            BrailleTable.CODE_EN_CAPS_LOCK_OFF,
+            BrailleTable.CODE_EN_JAPANESE_MODE
         )
 
         val numPrefixes = setOf(

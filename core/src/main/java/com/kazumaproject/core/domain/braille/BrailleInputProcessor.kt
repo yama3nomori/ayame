@@ -44,6 +44,9 @@ class BrailleInputProcessor(
     var currentPrefix: BraillePrefixState = BraillePrefixState.NONE
         private set
 
+    // 英語モードの大文字入力状態: 0 = 通常(小文字), 1 = キャプス(次の1文字のみ大文字), 2 = キャプスロック(連続大文字)
+    var englishCapsState: Int = 0
+
     /**
      * ストローク入力を処理する
      * - ハンスペース単独（keyIndices が空）: その列は点なし（空列）
@@ -94,10 +97,24 @@ class BrailleInputProcessor(
         }
     }
 
+    private fun applyEnglishCaps(text: String): String {
+        return when (englishCapsState) {
+            1 -> {
+                englishCapsState = 0
+                text.uppercase()
+            }
+            2 -> text.uppercase()
+            else -> text
+        }
+    }
+
     private fun resolveFullCode(fullCode: Int): BrailleInputResult {
         // 空マス（2連続ハンスペース）の場合 -> スペース
         if (fullCode == BrailleDot.DOT_NONE) {
             currentPrefix = BraillePrefixState.NONE
+            if (englishCapsState == 1) {
+                englishCapsState = 0
+            }
             return BrailleInputResult.Space()
         }
 
@@ -132,6 +149,10 @@ class BrailleInputProcessor(
                         }
                         BrailleTable.CODE_SPECIAL_YOU_DAKUTEN -> {
                             currentPrefix = BraillePrefixState.SPECIAL_YOU_DAKUTEN
+                            return BrailleInputResult.PrefixSet(currentPrefix)
+                        }
+                        BrailleTable.CODE_YOU_SPECIAL_DAKUTEN -> {
+                            currentPrefix = BraillePrefixState.YOU_SPECIAL_DAKUTEN
                             return BrailleInputResult.PrefixSet(currentPrefix)
                         }
                         BrailleTable.CODE_NUMBER_PREFIX -> {
@@ -175,10 +196,32 @@ class BrailleInputProcessor(
                                 currentPrefix = BraillePrefixState.ENGLISH_GREATER
                                 return BrailleInputResult.PrefixSet(currentPrefix)
                             }
+                            BrailleTable.CODE_EN_CAPS -> {
+                                return if (englishCapsState == 1) {
+                                    englishCapsState = 2
+                                    BrailleInputResult.PrefixSet(BraillePrefixState.ENGLISH_CAPS_LOCK_ON)
+                                } else {
+                                    englishCapsState = 1
+                                    BrailleInputResult.PrefixSet(BraillePrefixState.ENGLISH_CAPS)
+                                }
+                            }
+                            BrailleTable.CODE_EN_CAPS_LOCK_ON -> {
+                                englishCapsState = 2
+                                return BrailleInputResult.PrefixSet(BraillePrefixState.ENGLISH_CAPS_LOCK_ON)
+                            }
+                            BrailleTable.CODE_EN_CAPS_LOCK_OFF -> {
+                                englishCapsState = 0
+                                return BrailleInputResult.PrefixSet(BraillePrefixState.ENGLISH_CAPS_LOCK_OFF)
+                            }
+                            BrailleTable.CODE_EN_JAPANESE_MODE -> {
+                                if (englishCapsState == 1) englishCapsState = 0
+                                inputMode = BrailleInputMode.JAPANESE
+                                return BrailleInputResult.PrefixSet(BraillePrefixState.JAPANESE_MODE)
+                            }
                         }
                         val char = BrailleTable.ENGLISH_MAP[fullCode]
                         if (char != null) {
-                            BrailleInputResult.Character(char)
+                            BrailleInputResult.Character(applyEnglishCaps(char))
                         } else {
                             BrailleInputResult.None
                         }
@@ -188,7 +231,7 @@ class BrailleInputProcessor(
                         currentPrefix = BraillePrefixState.NONE
                         val char = BrailleTable.ENGLISH_DOT5_MAP[fullCode]
                         if (char != null) {
-                            BrailleInputResult.Character(char)
+                            BrailleInputResult.Character(applyEnglishCaps(char))
                         } else {
                             BrailleInputResult.None
                         }
@@ -197,7 +240,7 @@ class BrailleInputProcessor(
                     BraillePrefixState.ENGLISH_EQUALS -> {
                         currentPrefix = BraillePrefixState.NONE
                         if (fullCode == BrailleTable.CODE_EN_EQUALS_PREFIX) {
-                            BrailleInputResult.Character("=")
+                            BrailleInputResult.Character(applyEnglishCaps("="))
                         } else {
                             BrailleInputResult.None
                         }
@@ -206,7 +249,7 @@ class BrailleInputProcessor(
                     BraillePrefixState.ENGLISH_LESS -> {
                         currentPrefix = BraillePrefixState.NONE
                         if (fullCode == BrailleTable.CODE_EN_LESS_PREFIX) {
-                            BrailleInputResult.Character("<")
+                            BrailleInputResult.Character(applyEnglishCaps("<"))
                         } else {
                             BrailleInputResult.None
                         }
@@ -215,7 +258,7 @@ class BrailleInputProcessor(
                     BraillePrefixState.ENGLISH_GREATER -> {
                         currentPrefix = BraillePrefixState.NONE
                         if (fullCode == BrailleTable.CODE_EN_GREATER_PREFIX) {
-                            BrailleInputResult.Character(">")
+                            BrailleInputResult.Character(applyEnglishCaps(">"))
                         } else {
                             BrailleInputResult.None
                         }
@@ -225,7 +268,7 @@ class BrailleInputProcessor(
                         currentPrefix = BraillePrefixState.NONE
                         val char = BrailleTable.ENGLISH_MAP[fullCode]
                         if (char != null) {
-                            BrailleInputResult.Character(char)
+                            BrailleInputResult.Character(applyEnglishCaps(char))
                         } else {
                             BrailleInputResult.None
                         }
@@ -342,6 +385,9 @@ class BrailleInputProcessor(
         } else if (currentPrefix != BraillePrefixState.NONE) {
             currentPrefix = BraillePrefixState.NONE
             true
+        } else if (inputMode == BrailleInputMode.ENGLISH && englishCapsState == 1) {
+            englishCapsState = 0
+            true
         } else {
             false
         }
@@ -359,6 +405,9 @@ class BrailleInputProcessor(
         currentStep = BrailleStrokeStep.FIRST_STROKE
         leftDots = BrailleDot.DOT_NONE
         currentPrefix = BraillePrefixState.NONE
+        if (englishCapsState == 1) {
+            englishCapsState = 0
+        }
         return inputMode
     }
 

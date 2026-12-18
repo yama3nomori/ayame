@@ -118,10 +118,11 @@ class BrailleKeyboardView @JvmOverloads constructor(
         }
 
     // 英語モードの大文字入力状態: 0 = 通常(小文字), 1 = キャプス(次の1文字のみ大文字), 2 = キャプスロック(連続大文字)
-    var englishCapsState: Int = 0
+    var englishCapsState: Int
+        get() = inputProcessor.englishCapsState
         set(value) {
-            if (field != value) {
-                field = value
+            if (inputProcessor.englishCapsState != value) {
+                inputProcessor.englishCapsState = value
                 updatePreview()
             }
         }
@@ -1831,20 +1832,12 @@ class BrailleKeyboardView @JvmOverloads constructor(
                         }
                     }
                     BrailleInputMode.ENGLISH -> {
-                        val cased = when (englishCapsState) {
-                            1 -> {
-                                englishCapsState = 0
-                                result.text.uppercase()
-                            }
-                            2 -> result.text.uppercase()
-                            else -> result.text
-                        }
                         if (isZenkakuEnglishMode) {
-                            cased.map { c ->
+                            result.text.map { c ->
                                 if (c in '!'..'~') (c.code + 0xFEE0).toChar() else c
                             }.joinToString("")
                         } else {
-                            cased
+                            result.text
                         }
                     }
                     BrailleInputMode.NUMBER -> {
@@ -1875,6 +1868,7 @@ class BrailleKeyboardView @JvmOverloads constructor(
                     BraillePrefixState.YOU_HANDAKUTEN -> "拗半濁音"
                     BraillePrefixState.SPECIAL_YOUON -> "特殊音"
                     BraillePrefixState.SPECIAL_YOU_DAKUTEN -> "特殊濁音"
+                    BraillePrefixState.YOU_SPECIAL_DAKUTEN -> "特殊拗濁音"
                     BraillePrefixState.NUMBER_MODE -> {
                         listener?.onSwitchMode(BrailleInputMode.NUMBER)
                         val widthState = if (isZenkakuNumberMode) "全角" else "半角"
@@ -1887,10 +1881,22 @@ class BrailleKeyboardView @JvmOverloads constructor(
                         val capsState = if (englishCapsState == 2) " キャプスロック" else ""
                         "外国語モード $widthState$capsState"
                     }
+                    BraillePrefixState.JAPANESE_MODE -> {
+                        listener?.onSwitchMode(BrailleInputMode.JAPANESE)
+                        if (isKatakanaMode) {
+                            val widthState = if (isHankakuKatakanaMode) "半角" else "全角"
+                            "日本語モード カタカナ $widthState"
+                        } else {
+                            "日本語モード ひらがな"
+                        }
+                    }
                     BraillePrefixState.ENGLISH_DOT5 -> "記号前置"
                     BraillePrefixState.ENGLISH_EQUALS -> "イコール前半"
                     BraillePrefixState.ENGLISH_LESS -> "小なり前半"
                     BraillePrefixState.ENGLISH_GREATER -> "大なり前半"
+                    BraillePrefixState.ENGLISH_CAPS -> "キャプス"
+                    BraillePrefixState.ENGLISH_CAPS_LOCK_ON -> "キャプスロック"
+                    BraillePrefixState.ENGLISH_CAPS_LOCK_OFF -> "キャプスロック解除"
                     BraillePrefixState.NUMBER_DOT5 -> "数学記号前置"
                     BraillePrefixState.NUMBER_EQUALS -> "等号・矢印前置"
                     BraillePrefixState.NUMBER_DOT4 -> "不等号・図形前置"
@@ -1945,8 +1951,10 @@ class BrailleKeyboardView @JvmOverloads constructor(
                     BraillePrefixState.YOU_HANDAKUTEN -> "拗半濁音"
                     BraillePrefixState.SPECIAL_YOUON -> "特殊音"
                     BraillePrefixState.SPECIAL_YOU_DAKUTEN -> "特殊濁音"
+                    BraillePrefixState.YOU_SPECIAL_DAKUTEN -> "特殊拗濁音"
                     BraillePrefixState.NUMBER_MODE -> "数符"
                     BraillePrefixState.FOREIGN_MODE -> "外字符"
+                    BraillePrefixState.JAPANESE_MODE -> "日本語"
                     BraillePrefixState.ENGLISH_DOT5 -> "記号(⑤)"
                     BraillePrefixState.ENGLISH_EQUALS -> "=(前半)"
                     BraillePrefixState.ENGLISH_LESS -> "<(前半)"
