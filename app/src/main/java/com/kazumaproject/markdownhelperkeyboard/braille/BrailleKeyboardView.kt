@@ -18,6 +18,7 @@ import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
@@ -215,6 +216,15 @@ class BrailleKeyboardView @JvmOverloads constructor(
     private var isTwoFingerSwipeHoldExecuted = false
     private var isExploringUpperArea = false
     private var currentUpperHoveredView: View? = null
+    private var lastPassthroughRect: Rect? = null
+    private val globalLayoutListener = ViewTreeObserver.OnGlobalLayoutListener {
+        if (isShown && visibility == View.VISIBLE && windowVisibility == View.VISIBLE) {
+            val currentRect = computePassthroughRect()
+            if (currentRect != null && currentRect != lastPassthroughRect) {
+                syncPassthroughRegion()
+            }
+        }
+    }
 
     private val swipeThresholdPx: Float = 40f * context.resources.displayMetrics.density
     private val swipeHoldMoveSlopPx: Float = 12f * context.resources.displayMetrics.density
@@ -563,7 +573,26 @@ class BrailleKeyboardView @JvmOverloads constructor(
     }
 
     /**
+     * カスタム位置設定時の4スロットの水平境界 [0, b1, b2, b3, cW] を算出する
+     */
+    private fun computeCustomSlotBounds(cW: Int): IntArray {
+        val density = resources.displayMetrics.density
+        val minSlotWidth = (44f * density).roundToInt().coerceAtMost((cW / 4).coerceAtLeast(1))
+        val bounds = IntArray(5)
+        bounds[0] = 0
+        bounds[4] = cW
+        for (i in 1..3) {
+            val rawMid = ((customNormX[i - 1] + customNormX[i]) * 0.5f * cW).roundToInt()
+            val minBound = bounds[i - 1] + minSlotWidth
+            val maxBound = cW - (4 - i) * minSlotWidth
+            bounds[i] = rawMid.coerceIn(minBound, maxBound)
+        }
+        return bounds
+    }
+
+    /**
      * カスタムキー位置が設定されている場合、4つのキーViewを指定位置に再配置する
+     * 横位置はキャリブレーション結果に合わせて4分割し、縦幅はキーエリア全域を使用する
      */
     private fun applyCustomKeyPositions() {
         if (!hasCustomKeyPositions) return
@@ -580,33 +609,34 @@ class BrailleKeyboardView @JvmOverloads constructor(
             binding.brailleKey4
         )
 
-        // 隣接キー間の最小X距離から重ならない適切なキー幅を算出
-        var minDx = cW.toFloat()
-        for (i in 0 until 3) {
-            val dx = abs(customNormX[i + 1] - customNormX[i]) * cW
-            if (dx < minDx) minDx = dx
-        }
-        val minKeyWidth = (48f * density).roundToInt()
-        val maxKeyWidth = (cW / 4f - 6f * density).roundToInt().coerceAtLeast(minKeyWidth)
-        val keyWidth = (minDx * 0.88f).roundToInt().coerceIn(minKeyWidth, maxKeyWidth)
-
-        val minKeyHeight = (64f * density).roundToInt()
-        val maxKeyHeight = (cH - (8f * density).roundToInt()).coerceAtLeast(minKeyHeight)
-        val keyHeight = (cH * 0.56f).roundToInt().coerceIn(minKeyHeight, maxKeyHeight)
+        val bounds = computeCustomSlotBounds(cW)
+        val hMargin = (3f * density).roundToInt()
+        val vMargin = (3f * density).roundToInt()
+        val keyHeight = (cH - vMargin * 2).coerceAtLeast(1)
+        val top = vMargin.coerceIn(0, max(0, cH - keyHeight))
 
         for (i in 0 until 4) {
             val keyView = keys[i]
-            val cx = customNormX[i] * cW
-            val cy = customNormY[i] * cH
-            val left = (cx - keyWidth / 2f).roundToInt().coerceIn(0, max(0, cW - keyWidth))
-            val top = (cy - keyHeight / 2f).roundToInt().coerceIn(0, max(0, cH - keyHeight))
+            val slotLeft = bounds[i]
+            val slotRight = bounds[i + 1]
+            val slotWidth = (slotRight - slotLeft).coerceAtLeast(1)
+            val keyWidth = (slotWidth - hMargin * 2).coerceAtLeast(1)
+            val left = slotLeft + ((slotWidth - keyWidth) / 2)
 
             val lp = keyView.layoutParams as? LinearLayout.LayoutParams
-            if (lp != null && (lp.width != keyWidth || lp.height != keyHeight || lp.weight != 0f)) {
+            if (lp != null && (
+                lp.width != keyWidth ||
+                lp.height != keyHeight ||
+                lp.weight != 0f ||
+                lp.leftMargin != hMargin ||
+                lp.rightMargin != hMargin ||
+                lp.topMargin != vMargin ||
+                lp.bottomMargin != vMargin
+            )) {
                 lp.width = keyWidth
                 lp.height = keyHeight
                 lp.weight = 0f
-                lp.setMargins(0, 0, 0, 0)
+                lp.setMargins(hMargin, vMargin, hMargin, vMargin)
                 keyView.layoutParams = lp
             }
             keyView.measure(
@@ -618,30 +648,45 @@ class BrailleKeyboardView @JvmOverloads constructor(
     }
 
     /**
+     * 現在の4点タッチエリアのスクリーン座標矩形を算出する（左右端・下端余白を含む）
+     */
+    private fun computePassthroughRect(): Rect? {
+        val container = binding.brailleKeysContainer
+        if (width <= 0 || height <= 0 || container.width <= 0 || container.height <= 0) {
+            return null
+        }
+        val viewLoc = IntArray(2)
+        getLocationOnScreen(viewLoc)
+        val containerLoc = IntArray(2)
+        container.getLocationOnScreen(containerLoc)
+        val left = min(viewLoc[0], containerLoc[0])
+        val top = containerLoc[1]
+        val right = max(viewLoc[0] + width, containerLoc[0] + container.width)
+        val bottom = max(viewLoc[1] + height, containerLoc[1] + container.height)
+        if (right <= left || bottom <= top) return null
+        return Rect(left, top, right, bottom)
+    }
+
+    /**
      * 4点タッチエリアの表示状態・座標に応じて、TalkBackパススルー領域を更新または解除する
      */
     fun syncPassthroughRegion() {
         if (!isShown || visibility != View.VISIBLE || windowVisibility != View.VISIBLE) {
+            lastPassthroughRect = null
             BraillePassthroughAccessibilityService.clearPassthroughRegion(
                 BraillePassthroughAccessibilityService.OWNER_BRAILLE
             )
             return
         }
-        val container = binding.brailleKeysContainer
-        if (container.width <= 0 || container.height <= 0) {
+        val rect = computePassthroughRect()
+        if (rect == null) {
+            lastPassthroughRect = null
             BraillePassthroughAccessibilityService.clearPassthroughRegion(
                 BraillePassthroughAccessibilityService.OWNER_BRAILLE
             )
             return
         }
-        val loc = IntArray(2)
-        container.getLocationOnScreen(loc)
-        val rect = Rect(
-            loc[0],
-            loc[1],
-            loc[0] + container.width,
-            loc[1] + container.height
-        )
+        lastPassthroughRect = Rect(rect)
         BraillePassthroughAccessibilityService.updatePassthroughRegion(
             Region(rect),
             BraillePassthroughAccessibilityService.OWNER_BRAILLE
@@ -654,6 +699,7 @@ class BrailleKeyboardView @JvmOverloads constructor(
             refreshKeyOrder()
             post { syncPassthroughRegion() }
         } else {
+            lastPassthroughRect = null
             BraillePassthroughAccessibilityService.clearPassthroughRegion(
                 BraillePassthroughAccessibilityService.OWNER_BRAILLE
             )
@@ -666,6 +712,7 @@ class BrailleKeyboardView @JvmOverloads constructor(
             refreshKeyOrder()
             post { syncPassthroughRegion() }
         } else {
+            lastPassthroughRect = null
             BraillePassthroughAccessibilityService.clearPassthroughRegion(
                 BraillePassthroughAccessibilityService.OWNER_BRAILLE
             )
@@ -680,14 +727,21 @@ class BrailleKeyboardView @JvmOverloads constructor(
         try {
             defaultPrefs.registerOnSharedPreferenceChangeListener(preferenceChangeListener)
         } catch (_: Exception) {}
+        try {
+            viewTreeObserver.addOnGlobalLayoutListener(globalLayoutListener)
+        } catch (_: Exception) {}
         refreshKeyOrder()
         post { syncPassthroughRegion() }
     }
 
     override fun onDetachedFromWindow() {
         try {
+            viewTreeObserver.removeOnGlobalLayoutListener(globalLayoutListener)
+        } catch (_: Exception) {}
+        try {
             defaultPrefs.unregisterOnSharedPreferenceChangeListener(preferenceChangeListener)
         } catch (_: Exception) {}
+        lastPassthroughRect = null
         BraillePassthroughAccessibilityService.clearPassthroughRegion(
             BraillePassthroughAccessibilityService.OWNER_BRAILLE
         )
@@ -792,85 +846,49 @@ class BrailleKeyboardView @JvmOverloads constructor(
 
     /**
      * 座標から論理キー番号 (1〜4) を判定
+     * 縦方向はキーエリア全域を有効とし、横方向（X座標）で4つの点を隙間なく判定する
      */
-    private fun getKeyIndexAtPosition(x: Float, y: Float): Int {
+    private fun getKeyIndexAtPosition(
+        x: Float,
+        y: Float,
+        allowOutsideVerticalBounds: Boolean = false
+    ): Int {
+        if (!allowOutsideVerticalBounds && !isTouchInKeysArea(x, y)) {
+            return 0
+        }
         val container = binding.brailleKeysContainer
-        val containerLoc = IntArray(2)
-        container.getLocationOnScreen(containerLoc)
+        val cW = container.width
+        if (cW <= 0) return 0
 
-        val viewLoc = IntArray(2)
-        getLocationOnScreen(viewLoc)
-        val screenX = viewLoc[0] + x
-        val screenY = viewLoc[1] + y
+        val containerLeft = binding.brailleRootLayout.left + container.left
+        val localX = (x - containerLeft).coerceIn(0f, cW.toFloat())
 
-        val keys = listOf(
-            binding.brailleKey1,
-            binding.brailleKey2,
-            binding.brailleKey3,
-            binding.brailleKey4
-        )
-
-        for (i in keys.indices) {
-            val keyLoc = IntArray(2)
-            keys[i].getLocationOnScreen(keyLoc)
-            val keyX = keyLoc[0]
-            val keyY = keyLoc[1]
-            val keyW = keys[i].width
-            val keyH = keys[i].height
-
-            if (screenX >= keyX && screenX <= keyX + keyW &&
-                screenY >= keyY && screenY <= keyY + keyH
-            ) {
-                return keyOrder[i]
-            }
-        }
-
-        // カスタム位置設定時は、キー矩形のすぐ外側をタップした場合でも最も近いキーとして判定する
-        if (hasCustomKeyPositions && isTouchInKeysArea(x, y)) {
-            val cW = container.width
-            val cH = container.height
-            if (cW > 0 && cH > 0) {
-                val localX = screenX - containerLoc[0]
-                val localY = screenY - containerLoc[1]
-                var nearestSlot = -1
-                var minDistSq = Float.MAX_VALUE
-                for (i in 0 until 4) {
-                    val cx = customNormX[i] * cW
-                    val cy = customNormY[i] * cH
-                    val dx = localX - cx
-                    val dy = localY - cy
-                    val distSq = dx * dx + dy * dy
-                    if (distSq < minDistSq) {
-                        minDistSq = distSq
-                        nearestSlot = i
-                    }
-                }
-                if (nearestSlot in 0..3) {
-                    return keyOrder[nearestSlot]
+        val slot = if (hasCustomKeyPositions) {
+            val bounds = computeCustomSlotBounds(cW)
+            var foundSlot = 3
+            for (i in 0 until 4) {
+                if (localX < bounds[i + 1] || i == 3) {
+                    foundSlot = i
+                    break
                 }
             }
+            foundSlot
+        } else {
+            ((localX / cW.toFloat()) * 4f).toInt().coerceIn(0, 3)
         }
-        return 0
+        return keyOrder[slot]
     }
 
     /**
-     * 座標 (x, y) が 4点キーコンテナの領域内にあるかを判定
+     * 座標 (x, y) が 4点キーエリア（左右端・下端の余白を含む）内にあるかを判定
      */
     private fun isTouchInKeysArea(x: Float, y: Float): Boolean {
         val container = binding.brailleKeysContainer
-        val viewLoc = IntArray(2)
-        getLocationOnScreen(viewLoc)
-        val screenX = viewLoc[0] + x
-        val screenY = viewLoc[1] + y
-
-        val containerLoc = IntArray(2)
-        container.getLocationOnScreen(containerLoc)
-        val cX = containerLoc[0]
-        val cY = containerLoc[1]
-        val cW = container.width
-        val cH = container.height
-
-        return screenX >= cX && screenX <= cX + cW && screenY >= cY && screenY <= cY + cH
+        if (width <= 0 || height <= 0 || container.width <= 0 || container.height <= 0) {
+            return false
+        }
+        val containerTop = (binding.brailleRootLayout.top + container.top).toFloat()
+        return x >= 0f && x <= width.toFloat() && y >= containerTop && y <= height.toFloat()
     }
 
     /**
@@ -1106,8 +1124,8 @@ class BrailleKeyboardView @JvmOverloads constructor(
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
         applyCustomKeyPositions()
-        val container = binding.brailleKeysContainer
-        val rect = Rect(container.left, container.top, container.right, container.bottom)
+        val containerTop = binding.brailleRootLayout.top + binding.brailleKeysContainer.top
+        val rect = Rect(0, containerTop, width, height)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             systemGestureExclusionRects = listOf(rect)
         }
@@ -1222,7 +1240,7 @@ class BrailleKeyboardView @JvmOverloads constructor(
                     holdAnchorPointerId = MotionEvent.INVALID_POINTER_ID
                 }
 
-                val key = getKeyIndexAtPosition(x, y)
+                val key = getKeyIndexAtPosition(x, y, allowOutsideVerticalBounds = true)
                 if (key > 0 && !isHoldSwipeExecuted && !isLongPressExecuted && !isSwipeHoldExecuted) {
                     strokeKeySet.add(key)
                     setKeyHighlight(key, true)
