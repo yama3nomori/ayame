@@ -2930,14 +2930,17 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                     ViewCompat.setOnApplyWindowInsetsListener(mainView.root) { _, windowInsets ->
                         val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
                         val prevBottom = systemBottomInset
+                        val prevTop = systemTopInset
                         systemBottomInset = insets.bottom
                         systemTopInset = insets.top
-                        if (prevBottom != systemBottomInset && isIMEWindowShown) {
+                        if ((prevBottom != systemBottomInset || prevTop != systemTopInset) && isIMEWindowShown) {
                             if (inputString.value.isNotEmpty() || fullSuggestionsList.isNotEmpty()) {
                                 setKeyboardHeightWithAdditional(mainView)
                             } else {
                                 setKeyboardSizeSwitchKeyboard(mainView)
                             }
+                        } else if (isIMEWindowShown && mainView.brailleView.isVisible) {
+                            mainView.brailleView.post { mainView.brailleView.syncPassthroughRegion() }
                         }
                         windowInsets
                     }
@@ -4891,6 +4894,13 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
                     vibrateKeyInput()
                     announceTextForce(getString(R.string.braille_gesture_list_title), allowSameText = true)
                     launchSettingsActivity("braille_gesture_list_request")
+                }
+
+                override fun onShowBrailleTableList() {
+                    playSoundKeyInput()
+                    vibrateKeyInput()
+                    announceTextForce(getString(R.string.braille_table_list_title), allowSameText = true)
+                    launchSettingsActivity("braille_table_list_request")
                 }
             }
         }

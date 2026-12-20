@@ -132,6 +132,7 @@ class BrailleGestureListFragment : Fragment() {
         GestureListItem.Header(R.string.braille_gesture_section_four_finger),
         GestureListItem.Entry(R.string.braille_gesture_4f_long_press_op, R.string.braille_gesture_4f_long_press_desc),
         GestureListItem.Entry(R.string.braille_gesture_4f_up_op, R.string.braille_gesture_4f_up_desc),
+        GestureListItem.Entry(R.string.braille_gesture_4f_down_op, R.string.braille_gesture_4f_down_desc),
     )
 
     private fun buildTenKeyGestureItems(): List<GestureListItem> = listOf(

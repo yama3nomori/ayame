@@ -37,7 +37,6 @@ import com.kazumaproject.markdownhelperkeyboard.R
 import com.kazumaproject.markdownhelperkeyboard.databinding.BrailleKeyboardLayoutBinding
 import kotlin.math.abs
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 interface OnBrailleInputListener {
@@ -73,6 +72,7 @@ interface OnBrailleInputListener {
     fun onCopy()
     fun onPaste()
     fun onShowGestureList()
+    fun onShowBrailleTableList()
 }
 
 class BrailleKeyboardView @JvmOverloads constructor(
@@ -217,6 +217,14 @@ class BrailleKeyboardView @JvmOverloads constructor(
     private var isExploringUpperArea = false
     private var currentUpperHoveredView: View? = null
     private var lastPassthroughRect: Rect? = null
+    private val delayedSyncPassthroughRunnable = Runnable {
+        if (isShown && visibility == View.VISIBLE && windowVisibility == View.VISIBLE) {
+            val currentRect = computePassthroughRect()
+            if (currentRect != null && currentRect != lastPassthroughRect) {
+                syncPassthroughRegion()
+            }
+        }
+    }
     private val globalLayoutListener = ViewTreeObserver.OnGlobalLayoutListener {
         if (isShown && visibility == View.VISIBLE && windowVisibility == View.VISIBLE) {
             val currentRect = computePassthroughRect()
@@ -648,30 +656,34 @@ class BrailleKeyboardView @JvmOverloads constructor(
     }
 
     /**
-     * 現在の4点タッチエリアのスクリーン座標矩形を算出する（左右端・下端余白を含む）
+     * 現在の点字キーボード全域（上部プレビューバー・左右端・下端余白を含む）のスクリーン座標矩形を算出する
      */
     private fun computePassthroughRect(): Rect? {
-        val container = binding.brailleKeysContainer
-        if (width <= 0 || height <= 0 || container.width <= 0 || container.height <= 0) {
+        if (width <= 0 || height <= 0) {
             return null
         }
         val viewLoc = IntArray(2)
         getLocationOnScreen(viewLoc)
-        val containerLoc = IntArray(2)
-        container.getLocationOnScreen(containerLoc)
-        val left = min(viewLoc[0], containerLoc[0])
-        val top = containerLoc[1]
-        val right = max(viewLoc[0] + width, containerLoc[0] + container.width)
-        val bottom = max(viewLoc[1] + height, containerLoc[1] + container.height)
+        val left = viewLoc[0]
+        val top = viewLoc[1]
+        val right = viewLoc[0] + width
+        val bottom = viewLoc[1] + height
         if (right <= left || bottom <= top) return null
         return Rect(left, top, right, bottom)
     }
 
+    private fun scheduleSyncPassthroughRegion() {
+        removeCallbacks(delayedSyncPassthroughRunnable)
+        post { syncPassthroughRegion() }
+        postDelayed(delayedSyncPassthroughRunnable, 350L)
+    }
+
     /**
-     * 4点タッチエリアの表示状態・座標に応じて、TalkBackパススルー領域を更新または解除する
+     * 点字キーボードの表示状態・座標に応じて、TalkBackパススルー領域を更新または解除する
      */
     fun syncPassthroughRegion() {
         if (!isShown || visibility != View.VISIBLE || windowVisibility != View.VISIBLE) {
+            removeCallbacks(delayedSyncPassthroughRunnable)
             lastPassthroughRect = null
             BraillePassthroughAccessibilityService.clearPassthroughRegion(
                 BraillePassthroughAccessibilityService.OWNER_BRAILLE
@@ -697,8 +709,9 @@ class BrailleKeyboardView @JvmOverloads constructor(
         super.onVisibilityChanged(changedView, visibility)
         if (visibility == View.VISIBLE && isShown) {
             refreshKeyOrder()
-            post { syncPassthroughRegion() }
+            scheduleSyncPassthroughRegion()
         } else {
+            removeCallbacks(delayedSyncPassthroughRunnable)
             lastPassthroughRect = null
             BraillePassthroughAccessibilityService.clearPassthroughRegion(
                 BraillePassthroughAccessibilityService.OWNER_BRAILLE
@@ -710,8 +723,9 @@ class BrailleKeyboardView @JvmOverloads constructor(
         super.onWindowVisibilityChanged(visibility)
         if (visibility == View.VISIBLE && isShown) {
             refreshKeyOrder()
-            post { syncPassthroughRegion() }
+            scheduleSyncPassthroughRegion()
         } else {
+            removeCallbacks(delayedSyncPassthroughRunnable)
             lastPassthroughRect = null
             BraillePassthroughAccessibilityService.clearPassthroughRegion(
                 BraillePassthroughAccessibilityService.OWNER_BRAILLE
@@ -731,10 +745,11 @@ class BrailleKeyboardView @JvmOverloads constructor(
             viewTreeObserver.addOnGlobalLayoutListener(globalLayoutListener)
         } catch (_: Exception) {}
         refreshKeyOrder()
-        post { syncPassthroughRegion() }
+        scheduleSyncPassthroughRegion()
     }
 
     override fun onDetachedFromWindow() {
+        removeCallbacks(delayedSyncPassthroughRunnable)
         try {
             viewTreeObserver.removeOnGlobalLayoutListener(globalLayoutListener)
         } catch (_: Exception) {}
@@ -880,9 +895,20 @@ class BrailleKeyboardView @JvmOverloads constructor(
     }
 
     /**
-     * 座標 (x, y) が 4点キーエリア（左右端・下端の余白を含む）内にあるかを判定
+     * 座標 (x, y) が点字キーボードの入力エリア（上部プレビューバー・左右端・下端余白を含む全域）内にあるかを判定
      */
     private fun isTouchInKeysArea(x: Float, y: Float): Boolean {
+        if (width <= 0 || height <= 0) {
+            return false
+        }
+        return x >= 0f && x <= width.toFloat() && y >= 0f && y <= height.toFloat()
+    }
+
+    /**
+     * 座標 (x, y) が上部プレビューバーを除いた 4点キーコンテナ領域内にあるかを判定（ホバー探索用）
+     * ホバー探索時にプレビューバーの「点字入力 x打目」読み上げを保持するために使用する
+     */
+    private fun isTouchInKeysContainer(x: Float, y: Float): Boolean {
         val container = binding.brailleKeysContainer
         if (width <= 0 || height <= 0 || container.width <= 0 || container.height <= 0) {
             return false
@@ -1012,13 +1038,14 @@ class BrailleKeyboardView @JvmOverloads constructor(
     }
 
     override fun dispatchHoverEvent(event: MotionEvent): Boolean {
-        if (isTouchInKeysArea(event.x, event.y)) {
+        if (isTouchInKeysContainer(event.x, event.y)) {
             return onHoverEvent(event)
         }
-        if (strokeKeySet.isNotEmpty() || hoverKey != 0 || isHoverGestureRecognized) {
+        if (isHoverActive || strokeKeySet.isNotEmpty() || hoverKey != 0 || isHoverGestureRecognized) {
             clearAllHighlights()
             strokeKeySet.clear()
             hoverKey = 0
+            isHoverActive = false
             isHoverGestureRecognized = false
         }
         return super.dispatchHoverEvent(event)
@@ -1029,37 +1056,48 @@ class BrailleKeyboardView @JvmOverloads constructor(
     private var hoverLastX = 0f
     private var hoverLastY = 0f
     private var hoverKey = 0
+    private var isHoverActive = false
     private var isHoverGestureRecognized = false
 
+    private fun startHoverSession(x: Float, y: Float) {
+        hoverStartX = x
+        hoverStartY = y
+        hoverLastX = x
+        hoverLastY = y
+        isHoverActive = true
+        isHoverGestureRecognized = false
+        strokeKeySet.clear()
+
+        hoverKey = getKeyIndexAtPosition(x, y)
+        if (hoverKey > 0) {
+            strokeKeySet.add(hoverKey)
+            setKeyHighlight(hoverKey, true)
+            announceKey(hoverKey)
+            vibrate(15)
+        }
+    }
+
     override fun onHoverEvent(event: MotionEvent): Boolean {
-        if (!isTouchInKeysArea(event.x, event.y)) {
+        if (!isTouchInKeysContainer(event.x, event.y)) {
             clearAllHighlights()
             strokeKeySet.clear()
             hoverKey = 0
+            isHoverActive = false
             isHoverGestureRecognized = false
             return super.onHoverEvent(event)
         }
 
         when (event.action) {
             MotionEvent.ACTION_HOVER_ENTER -> {
-                hoverStartX = event.x
-                hoverStartY = event.y
-                hoverLastX = event.x
-                hoverLastY = event.y
-                isHoverGestureRecognized = false
-                strokeKeySet.clear()
-
-                hoverKey = getKeyIndexAtPosition(event.x, event.y)
-                if (hoverKey > 0) {
-                    strokeKeySet.add(hoverKey)
-                    setKeyHighlight(hoverKey, true)
-                    announceKey(hoverKey)
-                    vibrate(15)
-                }
+                startHoverSession(event.x, event.y)
                 return true
             }
 
             MotionEvent.ACTION_HOVER_MOVE -> {
+                if (!isHoverActive) {
+                    startHoverSession(event.x, event.y)
+                    return true
+                }
                 hoverLastX = event.x
                 hoverLastY = event.y
                 val dx = hoverLastX - hoverStartX
@@ -1083,6 +1121,9 @@ class BrailleKeyboardView @JvmOverloads constructor(
             }
 
             MotionEvent.ACTION_HOVER_EXIT -> {
+                if (!isHoverActive) {
+                    return true
+                }
                 hoverLastX = event.x
                 hoverLastY = event.y
                 val dx = hoverLastX - hoverStartX
@@ -1090,7 +1131,8 @@ class BrailleKeyboardView @JvmOverloads constructor(
 
                 clearAllHighlights()
 
-                val isSlideToUpperArea = event.y <= binding.brailleKeysContainer.top + 8f ||
+                val containerTop = binding.brailleRootLayout.top + binding.brailleKeysContainer.top
+                val isSlideToUpperArea = event.y <= containerTop + 8f ||
                     isTouchInUpperToolbarOrCandidatesArea(event.x, event.y)
 
                 if (!isSlideToUpperArea) {
@@ -1103,6 +1145,7 @@ class BrailleKeyboardView @JvmOverloads constructor(
 
                 strokeKeySet.clear()
                 hoverKey = 0
+                isHoverActive = false
                 isHoverGestureRecognized = false
                 return true
             }
@@ -1124,12 +1167,11 @@ class BrailleKeyboardView @JvmOverloads constructor(
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
         applyCustomKeyPositions()
-        val containerTop = binding.brailleRootLayout.top + binding.brailleKeysContainer.top
-        val rect = Rect(0, containerTop, width, height)
+        val rect = Rect(0, 0, width, height)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             systemGestureExclusionRects = listOf(rect)
         }
-        post { syncPassthroughRegion() }
+        scheduleSyncPassthroughRegion()
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -1741,8 +1783,15 @@ class BrailleKeyboardView @JvmOverloads constructor(
             if (dy > swipeThresholdPx) {
                 // 下スワイプ (↓)
                 when {
-                    pointerCount >= 3 -> {
-                        // 3本指以上: 読み上げ下ジェスチャー（カーソル位置の読み上げ）
+                    pointerCount >= 4 -> {
+                        // 4本指以上: 点字一覧を表示
+                        vibrate(40)
+                        inputProcessor.resetStroke()
+                        updatePreview()
+                        listener?.onShowBrailleTableList()
+                    }
+                    pointerCount == 3 -> {
+                        // 3本指: 読み上げ下ジェスチャー（カーソル位置の読み上げ）
                         vibrate(40)
                         listener?.onReadAloudDown()
                     }

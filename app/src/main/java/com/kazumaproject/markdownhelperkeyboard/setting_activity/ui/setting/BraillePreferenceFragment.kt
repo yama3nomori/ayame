@@ -20,5 +20,10 @@ class BraillePreferenceFragment : PreferenceFragmentCompat() {
             findNavController().navigate(R.id.action_braillePreferenceFragment_to_brailleGestureListFragment)
             true
         }
+
+        findPreference<Preference>("braille_table_list_preference")?.setOnPreferenceClickListener {
+            findNavController().navigate(R.id.action_braillePreferenceFragment_to_brailleTableMenuFragment)
+            true
+        }
     }
 }

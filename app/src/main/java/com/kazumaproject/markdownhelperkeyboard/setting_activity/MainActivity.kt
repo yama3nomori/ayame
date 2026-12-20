@@ -20,6 +20,8 @@ import com.google.android.material.color.DynamicColorsOptions
 import com.kazumaproject.markdownhelperkeyboard.R
 import com.kazumaproject.markdownhelperkeyboard.databinding.ActivityMainBinding
 import com.kazumaproject.markdownhelperkeyboard.setting_activity.ui.setting.BrailleGestureListFragment
+import com.kazumaproject.markdownhelperkeyboard.setting_activity.ui.setting.BrailleTableDetailFragment
+import com.kazumaproject.markdownhelperkeyboard.setting_activity.ui.setting.BrailleTableMenuFragment
 import com.kazumaproject.markdownhelperkeyboard.user_template.ui.UserTemplateFragment
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -80,11 +82,22 @@ class MainActivity : AppCompatActivity() {
             val closeForGestureList =
                 destination.id == R.id.brailleGestureListFragment &&
                     arguments?.getBoolean(BrailleGestureListFragment.ARG_CLOSE_ON_BACK, false) == true
+            val closeForBrailleTableMenu =
+                destination.id == R.id.brailleTableMenuFragment &&
+                    arguments?.getBoolean(BrailleTableMenuFragment.ARG_CLOSE_ON_BACK, false) == true
+            val hideNavForBrailleTableDetail =
+                destination.id == R.id.brailleTableDetailFragment &&
+                    arguments?.getBoolean(BrailleTableDetailFragment.ARG_CLOSE_ON_BACK, false) == true
             val closeForTemplateAdd =
                 destination.id == R.id.userTemplateFragment &&
                     arguments?.getBoolean(UserTemplateFragment.ARG_CLOSE_ON_BACK, false) == true
-            shouldCloseActivityOnBack = closeForGestureList || closeForTemplateAdd
+            shouldCloseActivityOnBack = closeForGestureList || closeForBrailleTableMenu || closeForTemplateAdd
             closeActivityBackCallback.isEnabled = shouldCloseActivityOnBack
+            if (closeForBrailleTableMenu || hideNavForBrailleTableDetail) {
+                navView.visibility = android.view.View.GONE
+            } else if (!closeForGestureList && !closeForTemplateAdd) {
+                navView.visibility = android.view.View.VISIBLE
+            }
         }
 
         handleIntent(intent)
@@ -102,6 +115,11 @@ class MainActivity : AppCompatActivity() {
             (navController.currentDestination?.id == R.id.brailleGestureListFragment &&
                 navController.currentBackStackEntry?.arguments?.getBoolean(
                     BrailleGestureListFragment.ARG_CLOSE_ON_BACK,
+                    false
+                ) == true) ||
+            (navController.currentDestination?.id == R.id.brailleTableMenuFragment &&
+                navController.currentBackStackEntry?.arguments?.getBoolean(
+                    BrailleTableMenuFragment.ARG_CLOSE_ON_BACK,
                     false
                 ) == true) ||
                 (navController.currentDestination?.id == R.id.userTemplateFragment &&
@@ -143,6 +161,14 @@ class MainActivity : AppCompatActivity() {
                     }
                     navController.popBackStack(R.id.navigation_setting, false)
                     navController.navigate(R.id.brailleGestureListFragment, args)
+                }
+
+                "braille_table_list_request" -> {
+                    val args = Bundle().apply {
+                        putBoolean(BrailleTableMenuFragment.ARG_CLOSE_ON_BACK, true)
+                    }
+                    navController.popBackStack(R.id.navigation_setting, false)
+                    navController.navigate(R.id.brailleTableMenuFragment, args)
                 }
 
                 "tenkey_gesture_list_request" -> {

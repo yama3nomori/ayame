@@ -22,6 +22,11 @@
             android:key="braille_gesture_list_preference"
             android:title="@string/braille_gesture_list_title"
             app:summary="@string/braille_gesture_list_summary" />
+
+        <Preference
+            android:key="braille_table_list_preference"
+            android:title="@string/braille_table_list_title"
+            app:summary="@string/braille_table_list_summary" />
     </PreferenceCategory>
 
 </PreferenceScreen>

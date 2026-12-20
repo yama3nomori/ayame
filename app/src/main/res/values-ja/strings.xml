@@ -599,4 +599,31 @@
     <string name="braille_gesture_4f_long_press_desc">4本の指の位置に合わせて点字キーの位置を調整</string>
     <string name="braille_gesture_4f_up_op">4本指 上スワイプ</string>
     <string name="braille_gesture_4f_up_desc">ジェスチャー一覧を表示</string>
+    <string name="braille_gesture_4f_down_op">4本指 下スワイプ</string>
+    <string name="braille_gesture_4f_down_desc">点字一覧（記号・モード切替）を表示</string>
+
+    <string name="braille_table_list_title">点字一覧（記号・モード切替）</string>
+    <string name="braille_table_list_summary">日本語・英語・数字の記号やモード切替の点字を確認します</string>
+    <string name="braille_table_mode_japanese_title">日本語</string>
+    <string name="braille_table_mode_japanese_summary">モード切替・前置符・記号（基本6点 / 7・8点拡張）</string>
+    <string name="braille_table_mode_english_title">英語</string>
+    <string name="braille_table_mode_english_summary">モード切替・大文字制御・1マス記号・2マス記号</string>
+    <string name="braille_table_mode_number_title">数字</string>
+    <string name="braille_table_mode_number_summary">モード切替・1マス記号・数学・理科2マス記号・ギリシャ文字</string>
+    <string name="braille_table_detail_title_japanese">日本語の点字一覧</string>
+    <string name="braille_table_detail_title_english">英語の点字一覧</string>
+    <string name="braille_table_detail_title_number">数字の点字一覧</string>
+    <string name="braille_table_section_mode_switch">各モードへの切替</string>
+    <string name="braille_table_section_ja_prefixes">前置符（濁音・拗音・特殊音・小書き）</string>
+    <string name="braille_table_section_ja_basic_symbols">記号（基本6点）</string>
+    <string name="braille_table_section_ja_ext_symbols">記号（7・8点拡張）</string>
+    <string name="braille_table_section_en_mode_and_caps">モード切替・大文字制御</string>
+    <string name="braille_table_section_one_cell_symbols">1マス記号</string>
+    <string name="braille_table_section_two_cell_symbols">2マス記号</string>
+    <string name="braille_table_number_mode_switch_hint">2本指 下スワイプで切替（数字モード内の点字切替符はなし）</string>
+    <string name="braille_table_section_num_dot5">2マス記号：演算・括弧・範囲・無限（5 の点）</string>
+    <string name="braille_table_section_num_equals">2マス記号：等号・関係・矢印（2・5 の点）</string>
+    <string name="braille_table_section_num_dot4">2マス記号：不等号・図形・論理（4 の点）</string>
+    <string name="braille_table_section_num_unit">2マス記号：単位・割合・通貨（5・6 の点）</string>
+    <string name="braille_table_section_num_greek">2マス記号：ギリシャ文字（4・6 の点）</string>
 </resources>

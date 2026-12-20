@@ -602,4 +602,31 @@
     <string name="braille_gesture_4f_long_press_desc">Calibrate braille key positions to match your four fingers</string>
     <string name="braille_gesture_4f_up_op">4-finger swipe up</string>
     <string name="braille_gesture_4f_up_desc">Show gesture list</string>
+    <string name="braille_gesture_4f_down_op">4-finger swipe down</string>
+    <string name="braille_gesture_4f_down_desc">Show braille symbol and mode-switch list</string>
+
+    <string name="braille_table_list_title">Braille Table (Symbols &amp; Mode Switch)</string>
+    <string name="braille_table_list_summary">View braille symbols and mode switches for Japanese, English, and Number modes</string>
+    <string name="braille_table_mode_japanese_title">Japanese</string>
+    <string name="braille_table_mode_japanese_summary">Mode switches, prefixes, and symbols (6-dot / 7-8 dot extensions)</string>
+    <string name="braille_table_mode_english_title">English</string>
+    <string name="braille_table_mode_english_summary">Mode switch, caps control, 1-cell symbols, and 2-cell symbols</string>
+    <string name="braille_table_mode_number_title">Number</string>
+    <string name="braille_table_mode_number_summary">Mode switch, 1-cell symbols, math/science 2-cell symbols, and Greek letters</string>
+    <string name="braille_table_detail_title_japanese">Japanese Braille Table</string>
+    <string name="braille_table_detail_title_english">English Braille Table</string>
+    <string name="braille_table_detail_title_number">Number Braille Table</string>
+    <string name="braille_table_section_mode_switch">Mode Switching</string>
+    <string name="braille_table_section_ja_prefixes">Prefixes (Dakuten / Yoon / Special / Small Kana)</string>
+    <string name="braille_table_section_ja_basic_symbols">Symbols (Basic 6-dot)</string>
+    <string name="braille_table_section_ja_ext_symbols">Symbols (Dot 7 / 8 Extensions)</string>
+    <string name="braille_table_section_en_mode_and_caps">Mode Switching &amp; Caps Control</string>
+    <string name="braille_table_section_one_cell_symbols">1-Cell Symbols</string>
+    <string name="braille_table_section_two_cell_symbols">2-Cell Symbols</string>
+    <string name="braille_table_number_mode_switch_hint">2-finger swipe down to switch modes</string>
+    <string name="braille_table_section_num_dot5">2-Cell Symbols: Operators / Brackets / Infinity (Dot 5)</string>
+    <string name="braille_table_section_num_equals">2-Cell Symbols: Equals / Relations / Arrows (Dots 2-5)</string>
+    <string name="braille_table_section_num_dot4">2-Cell Symbols: Inequalities / Geometry / Logic (Dot 4)</string>
+    <string name="braille_table_section_num_unit">2-Cell Symbols: Units / Ratio / Currency (Dots 5-6)</string>
+    <string name="braille_table_section_num_greek">2-Cell Symbols: Greek Letters (Dots 4-6)</string>
 </resources>

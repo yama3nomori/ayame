@@ -307,11 +307,26 @@
         <action
             android:id="@+id/action_braillePreferenceFragment_to_brailleGestureListFragment"
             app:destination="@id/brailleGestureListFragment" />
+        <action
+            android:id="@+id/action_braillePreferenceFragment_to_brailleTableMenuFragment"
+            app:destination="@id/brailleTableMenuFragment" />
     </fragment>
     <fragment
         android:id="@+id/brailleGestureListFragment"
         android:name="com.kazumaproject.markdownhelperkeyboard.setting_activity.ui.setting.BrailleGestureListFragment"
         android:label="@string/braille_gesture_list_title" />
+    <fragment
+        android:id="@+id/brailleTableMenuFragment"
+        android:name="com.kazumaproject.markdownhelperkeyboard.setting_activity.ui.setting.BrailleTableMenuFragment"
+        android:label="@string/braille_table_list_title">
+        <action
+            android:id="@+id/action_brailleTableMenuFragment_to_brailleTableDetailFragment"
+            app:destination="@id/brailleTableDetailFragment" />
+    </fragment>
+    <fragment
+        android:id="@+id/brailleTableDetailFragment"
+        android:name="com.kazumaproject.markdownhelperkeyboard.setting_activity.ui.setting.BrailleTableDetailFragment"
+        android:label="@string/braille_table_list_title" />
     <fragment
         android:id="@+id/tabletPreferenceFragment"
         android:name="com.kazumaproject.markdownhelperkeyboard.setting_activity.ui.setting.TabletPreferenceFragment"
