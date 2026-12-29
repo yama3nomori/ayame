@@ -1131,6 +1131,9 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
 
         lifecycleRegistry = LifecycleRegistry(this)
         lifecycleRegistry.currentState = Lifecycle.State.CREATED
+        com.kazumaproject.markdownhelperkeyboard.braille.BraillePassthroughAccessibilityService.announcementDispatcher = { message ->
+            announceAccessibilityServiceStateIfVisible(message)
+        }
 
         accessibilityScope.launch {
             var prevValue = ""
@@ -2152,6 +2155,7 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         ioScope.cancel()
         isIMEWindowShown = false
         com.kazumaproject.markdownhelperkeyboard.braille.BraillePassthroughAccessibilityService.onConnectionChanged = null
+        com.kazumaproject.markdownhelperkeyboard.braille.BraillePassthroughAccessibilityService.announcementDispatcher = null
         com.kazumaproject.markdownhelperkeyboard.braille.BraillePassthroughAccessibilityService.clearPassthroughRegion()
         Timber.d("onUpdate onDestroy")
 
@@ -17110,6 +17114,33 @@ class IMEService : InputMethodService(), LifecycleOwner, InputConnection,
         }
         keyboardShowAnnounceRunnable = runnable
         handler.postDelayed(runnable, delayMs)
+    }
+
+    private fun announceAccessibilityServiceStateIfVisible(message: String): Boolean {
+        if (message.isEmpty() || (!isIMEWindowShown && !isInputViewShown)) return false
+        val announcementView = if (isKeyboardFloatingMode == true) {
+            floatingKeyboardBinding?.accessibilityAnnouncementView
+        } else {
+            mainLayoutBinding?.accessibilityAnnouncementView
+        }
+        if (announcementView != null && announcementView.isAttachedToWindow && announcementView.isShown) {
+            announcementView.text = ""
+            announcementView.post {
+                if ((isIMEWindowShown || isInputViewShown) &&
+                    announcementView.isAttachedToWindow &&
+                    announcementView.isShown
+                ) {
+                    announcementView.text = message
+                } else {
+                    com.kazumaproject.markdownhelperkeyboard.braille.BraillePassthroughAccessibilityService.sendSystemAnnouncement(
+                        applicationContext,
+                        message
+                    )
+                }
+            }
+            return true
+        }
+        return false
     }
 
     private var announceTextRunnable: Runnable? = null
