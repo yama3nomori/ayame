@@ -1828,7 +1828,7 @@ class BrailleKeyboardView @JvmOverloads constructor(
                     else -> {
                         // 1本指: 予測変換 / 変換候補を進める
                         vibrate(20)
-                        if (inputProcessor.resetStroke()) {
+                        if (inputProcessor.resetStroke(resetEnglishCaps = false)) {
                             updatePreview()
                         }
                         listener?.onNextCandidate()
@@ -1855,9 +1855,9 @@ class BrailleKeyboardView @JvmOverloads constructor(
                         listener?.onShowSymbolKeyboard()
                     }
                     else -> {
-                        // 1本指: 変換候補を戻す
+                        // 1本指: 変換候補を戻す / 英語モードはキャプス切替
                         vibrate(20)
-                        if (inputProcessor.resetStroke()) {
+                        if (inputProcessor.resetStroke(resetEnglishCaps = false)) {
                             updatePreview()
                         }
                         listener?.onPrevCandidate()

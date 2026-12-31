@@ -127,6 +127,22 @@ class BrailleInputProcessorTest {
     }
 
     @Test
+    fun testResetStrokeEnglishCapsOption() {
+        processor.inputMode = BrailleInputMode.ENGLISH
+        processor.englishCapsState = 1
+
+        // resetEnglishCaps = false の場合はキャプス状態を維持する（上スワイプのキャプス切替用）
+        val keepResult = processor.resetStroke(resetEnglishCaps = false)
+        assertEquals(false, keepResult)
+        assertEquals(1, processor.englishCapsState)
+
+        // デフォルト（resetEnglishCaps = true）の場合はキャプス状態をリセットする（削除スワイプ用）
+        val resetResult = processor.resetStroke()
+        assertTrue(resetResult)
+        assertEquals(0, processor.englishCapsState)
+    }
+
+    @Test
     fun testEnglishMode() {
         processor.switchMode() // JAPANESE -> ENGLISH
         assertEquals(BrailleInputMode.ENGLISH, processor.inputMode)

@@ -375,9 +375,10 @@ class BrailleInputProcessor(
 
     /**
      * 1打目ストローク中であればリセットする
-     * @return 1打目をリセットした場合は true、すでにリセット状態なら false
+     * @param resetEnglishCaps 英語モードの1文字キャプス状態（englishCapsState == 1）もリセットする場合は true
+     * @return 状態をリセットした場合は true、すでにリセット状態なら false
      */
-    fun resetStroke(): Boolean {
+    fun resetStroke(resetEnglishCaps: Boolean = true): Boolean {
         return if (currentStep == BrailleStrokeStep.SECOND_STROKE) {
             currentStep = BrailleStrokeStep.FIRST_STROKE
             leftDots = BrailleDot.DOT_NONE
@@ -385,7 +386,7 @@ class BrailleInputProcessor(
         } else if (currentPrefix != BraillePrefixState.NONE) {
             currentPrefix = BraillePrefixState.NONE
             true
-        } else if (inputMode == BrailleInputMode.ENGLISH && englishCapsState == 1) {
+        } else if (resetEnglishCaps && inputMode == BrailleInputMode.ENGLISH && englishCapsState == 1) {
             englishCapsState = 0
             true
         } else {
